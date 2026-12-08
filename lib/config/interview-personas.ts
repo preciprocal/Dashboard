@@ -94,7 +94,7 @@ const PANELS: readonly InterviewPanel[] = [
   },
   {
     accent: "us",
-    hr:     { name: "Grace Liu",        initials: "GL" },
+    hr:     { name: "Grace Liu",        initials: "GL", portrait: "/interviewers/grace-liu.webp" },
     lead:   { name: "Daniel Chen",      initials: "DC", portrait: "/interviewers/daniel-chen.webp" },
     junior: { name: "Kevin Zhang",      initials: "KZ" },
   },
