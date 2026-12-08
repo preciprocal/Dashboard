@@ -75,7 +75,7 @@ export interface InterviewPanel {
 // each background is equally likely in each role.
 const P = {
   neha:    { name: "Neha Kulkarni",  initials: "NK", portrait: "/interviewers/hr-portrait.webp" },
-  priya:   { name: "Priya Menon",    initials: "PM", portrait: "/interviewers/hr-portrait.webp" },
+  priya:   { name: "Priya Menon",    initials: "PM", portrait: "/interviewers/priya-menon.webp" },
   grace:   { name: "Grace Liu",      initials: "GL", portrait: "/interviewers/grace-liu.webp", accent: "us" },
   sarah:   { name: "Sarah Mitchell", initials: "SM", portrait: "/interviewers/sarah-mitchell.webp", accent: "us" },
   jasmine: { name: "Jasmine Carter", initials: "JC", portrait: "/interviewers/jasmine-carter.webp", accent: "us" },
@@ -85,7 +85,7 @@ const P = {
   michael: { name: "Michael Brooks", initials: "MB", portrait: "/interviewers/michael-brooks.webp", accent: "us" },
   marcus:  { name: "Marcus Johnson", initials: "MJ", accent: "us" },
   // Juniors do not speak.
-  jordan:  { name: "Jordan Hayes",   initials: "JH" },
+  jordan:  { name: "Jordan Hayes",   initials: "JH", portrait: "/interviewers/jordan-hayes.webp" },
   meera:   { name: "Meera Joshi",    initials: "MJ" },
   kevin:   { name: "Kevin Zhang",    initials: "KZ" },
   ryan:    { name: "Ryan Cooper",    initials: "RC" },
