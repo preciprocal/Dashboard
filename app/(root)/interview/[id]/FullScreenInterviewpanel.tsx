@@ -369,24 +369,29 @@ const FullScreenInterviewPanel = ({
   // itself as another.
   const names = useMemo(() => panelFor(interviewId), [interviewId]);
   const firstName = (userName || "").trim().split(/\s+/)[0] || "there";
+  // The titles on the tiles are the titles the interviewers say, so the
+  // person introduced on the call is the person on screen.
+  const roles = useMemo(() => ({
+    hr: "HR Manager", lead: `${interviewRole} Lead`, junior: `Junior ${interviewRole}`,
+  }), [interviewRole]);
 
   // ── Panel - uses the shared generator so names match the waiting room ──────
   const interviewPanel = useMemo(() => {
     const roleNormalized = interviewRole.toLowerCase();
     return [
       {
-        id: "hr", name: names.hr.name, role: "HR Manager",
+        id: "hr", name: names.hr.name, role: roles.hr,
         avatar: { initials: names.hr.initials, gradient: "from-pink-500 to-rose-600" }, portrait: names.hr.portrait,
         status: "available", experience: "8+ years", isLead: false, isSpeaking: speakingPersonId === "hr",
       },
       {
-        id: "tech_recruiter", name: names.lead.name, role: `${interviewRole} Lead`,
+        id: "tech_recruiter", name: names.lead.name, role: roles.lead,
         avatar: { initials: names.lead.initials, gradient: "from-blue-500 to-indigo-600" }, portrait: names.lead.portrait,
         status: callStatus === CallStatus.ACTIVE ? "presenting" : "available",
         experience: "12+ years", isLead: true, isSpeaking: speakingPersonId === "tech_recruiter",
       },
       {
-        id: "junior", name: names.junior.name, role: `Junior ${interviewRole}`,
+        id: "junior", name: names.junior.name, role: roles.junior,
         avatar: {
           initials: names.junior.initials,
           gradient: roleNormalized.includes("developer") ? "from-green-500 to-emerald-600"
@@ -407,7 +412,7 @@ const FullScreenInterviewPanel = ({
         experience: `Applying for: ${interviewRole}`, isCurrentUser: true, isSpeaking: false,
       },
     ];
-  }, [names, interviewRole, callStatus, speakingPersonId, userName]);
+  }, [names, roles, interviewRole, callStatus, speakingPersonId, userName]);
 
   // ── Handlers ───────────────────────────────────────────────────────────────
 
@@ -455,7 +460,7 @@ const FullScreenInterviewPanel = ({
         const panelRes = await fetch("/api/interview/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phase: "mixed_panel", accent: names.accent ?? "in" }),
+          body: JSON.stringify({ phase: "mixed_panel", hrAccent: names.hr.accent ?? "in", leadAccent: names.lead.accent ?? "in" }),
         });
         const panel = panelRes.ok ? await panelRes.json().catch(() => null) as {
           panel: boolean; squadId?: string; plan?: string; maxDurationSeconds?: number;
@@ -489,16 +494,18 @@ const FullScreenInterviewPanel = ({
               techstack: interviewRole,
               hr_name: names.hr.name,
               hr_first_name: names.hr.name.split(" ")[0],
-              hr_role: "Director of People Operations",
+              hr_role: roles.hr,
               hr_department: "talent acquisition and employee development",
               hr_years: "four years",
               hr_description: "fostering our company culture and ensuring we bring in people who align with our values",
               lead_name: names.lead.name,
               lead_first_name: names.lead.name.split(" ")[0],
-              lead_role: "Senior Software Architect",
+              lead_role: roles.lead,
               lead_department: "engineering and infrastructure",
               lead_years: "six years",
               lead_description: "designing scalable systems and mentoring our engineering talent",
+              junior_name: names.junior.name,
+              junior_role: roles.junior,
               behavioral_questions: behavioural,
               technical_questions: technical,
             },
@@ -566,7 +573,8 @@ const FullScreenInterviewPanel = ({
       const sessionRes = await fetch("/api/interview/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phase: sessionPhase, accent: names.accent ?? "in" }),
+        // The speaker's own accent: HR in a behavioural call, the lead otherwise.
+        body: JSON.stringify({ phase: sessionPhase, accent: (resolvedPhase === "behavioral" ? names.hr.accent : names.lead.accent) ?? "in" }),
       });
       if (!sessionRes.ok) {
         const { error } = await sessionRes.json().catch(() => ({ error: null }));
@@ -632,7 +640,11 @@ const FullScreenInterviewPanel = ({
           // during the introduction, so the panel list is Indian names with
           // gender matching the voice. See lib/config/interview-personas.ts.
           interviewer_name:       isBehavioral ? names.hr.name : names.lead.name,
-          interviewer_role:       isBehavioral ? "Director of People Operations"  : "Senior Software Architect",
+          interviewer_role:       isBehavioral ? roles.hr : roles.lead,
+          // Everyone else on screen, introduced by whoever opens the call.
+          panel_intro: isBehavioral
+            ? `${names.lead.name}, our ${roles.lead}, and ${names.junior.name}, a ${roles.junior}`
+            : `${names.hr.name}, our ${roles.hr}, and ${names.junior.name}, a ${roles.junior}`,
           // The real company when practising for a tracked application, so
           // the interviewer says they work where the candidate is interviewing.
           company_name:           companyName?.trim() || "TechCorp",
@@ -671,7 +683,7 @@ const FullScreenInterviewPanel = ({
     }
   }, [
     interviewId, userId, questions, phaseQuestions, technicalQuestions, behavioralQuestions,
-    interviewType, currentInterviewPhase, firstName, interviewRole, companyName, names,
+    interviewType, currentInterviewPhase, firstName, interviewRole, companyName, names, roles,
   ]);
 
   // ── Auto-start ─────────────────────────────────────────────────────────────

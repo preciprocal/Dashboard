@@ -36,6 +36,9 @@ const schema = z.object({
   // The panel's voices (lib/config/interview-personas.ts). Picks between saved
   // assistants with the same limits, so letting the client choose is safe.
   accent: z.enum(['in', 'us']).optional(),
+  // The panel's two speakers can differ (mixed panels).
+  hrAccent: z.enum(['in', 'us']).optional(),
+  leadAccent: z.enum(['in', 'us']).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -75,7 +78,7 @@ export async function POST(req: NextRequest) {
     // Not provisioned for this plan: say so, and the client runs the two-call
     // mixed flow instead, so nothing breaks before the squads exist.
     if (requested === 'mixed_panel') {
-      const squadId = panelSquadIdFor(planKey, accent);
+      const squadId = panelSquadIdFor(planKey, parsed.data.hrAccent ?? accent, parsed.data.leadAccent ?? accent);
       if (!squadId) return NextResponse.json({ panel: false });
       const maxDurationSeconds = INTERVIEW_DURATION_SECONDS[planKey];
       return NextResponse.json({

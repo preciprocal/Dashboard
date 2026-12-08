@@ -220,22 +220,33 @@ export function expectedAssistants(accent: VoiceAccent = "in"): Array<{
 /** When HR is told to hand over, as a share of the whole interview. */
 export const PANEL_HR_SHARE = MIXED_SPLIT.behavioural;
 
-/** Saved panel squad for a plan, or null when not provisioned (the client then uses the two-call flow). */
-export function panelSquadIdFor(planKey: keyof PlanLimits, accent: VoiceAccent = "in"): string | null {
-  const tier = planKey === "admin" ? "premium" : planKey;
-  const base = `VAPI_SQUAD_${tier.toUpperCase()}_PANEL`;
-  return process.env[base + accentSuffix(accent)] || process.env[base] || null;
+/** Env suffix for a panel squad: one per pair of HR and lead accents. */
+export function panelSuffix(hr: VoiceAccent, lead: VoiceAccent): string {
+  if (hr === lead) return accentSuffix(hr);
+  return `_${hr.toUpperCase()}_${lead.toUpperCase()}`;
 }
 
-/** The panel squads and their two members, for provisioning. */
-export function expectedPanels(accent: VoiceAccent = "in"): Array<{
+/** Saved panel squad for a plan and the two accents, or null when not provisioned (the client then uses the two-call flow). */
+export function panelSquadIdFor(planKey: keyof PlanLimits, hr: VoiceAccent = "in", lead: VoiceAccent = "in"): string | null {
+  const tier = planKey === "admin" ? "premium" : planKey;
+  const base = `VAPI_SQUAD_${tier.toUpperCase()}_PANEL`;
+  return process.env[base + panelSuffix(hr, lead)] || process.env[base] || null;
+}
+
+/** Every panel squad: each plan, each pair of accents. */
+export function expectedPanels(): Array<{
   tier: "free" | "pro" | "premium";
+  hr: VoiceAccent;
+  lead: VoiceAccent;
   envVar: string;
   maxDurationSeconds: number;
 }> {
-  return (["free", "pro", "premium"] as const).map((tier) => ({
-    tier,
-    envVar: `VAPI_SQUAD_${tier.toUpperCase()}_PANEL${accentSuffix(accent)}`,
-    maxDurationSeconds: INTERVIEW_DURATION_SECONDS[tier],
-  }));
+  const accents: VoiceAccent[] = ["in", "us"];
+  return (["free", "pro", "premium"] as const).flatMap((tier) =>
+    accents.flatMap((hr) => accents.map((lead) => ({
+      tier, hr, lead,
+      envVar: `VAPI_SQUAD_${tier.toUpperCase()}_PANEL${panelSuffix(hr, lead)}`,
+      maxDurationSeconds: INTERVIEW_DURATION_SECONDS[tier],
+    }))),
+  );
 }

@@ -26,6 +26,7 @@ import {
   expectedPanels,
   END_CALL_MESSAGE,
   type InterviewPhase,
+  panelSuffix,
   type VoiceAccent,
 } from "../lib/config/interview-limits";
 
@@ -159,43 +160,48 @@ async function main() {
   const squadByName = new Map(existingSquads.filter((s) => s.name).map((s) => [s.name!, s.id]));
   const panelResults: Array<{ envVar: string; id: string; action: string }> = [];
 
-  for (const p of ACCENTS.flatMap((accent) => expectedPanels(accent).map((x) => ({ ...x, accent })))) {
-    const sfx = accentName(p.accent);
-    const members: Record<"hr" | "lead", string> = { hr: "", lead: "" };
+  // Members: HR and lead in each accent, per tier.
+  const memberIds = new Map<string, string>();
+  const memberName = (tier: string, who: "hr" | "lead", accent: VoiceAccent) => `${NAME_PREFIX}-${tier}-panel_${who}${accentName(accent)}`;
+  for (const p of expectedPanels().filter((x) => x.hr === x.lead)) {
     for (const who of ["hr", "lead"] as const) {
-      const name = `${NAME_PREFIX}-${p.tier}-panel_${who}${sfx}`;
+      const name = memberName(p.tier, who, p.hr);
       const payload = {
         ...(who === "hr" ? panelHrInterviewer : panelLeadInterviewer),
         name,
-        voice: VOICE_SETS[p.accent][who],
+        voice: VOICE_SETS[p.hr][who],
         maxDurationSeconds: p.maxDurationSeconds,
         endCallMessage: END_CALL_MESSAGE,
         silenceTimeoutSeconds: 30,
         ...(server ? { server, serverMessages: SERVER_MESSAGES } : {}),
       };
       const id = byName.get(name);
-      if (dryRun) { members[who] = id ?? "(would create)"; continue; }
+      if (dryRun) { memberIds.set(name, id ?? "(would create)"); continue; }
       const saved = id
         ? await vapi(key, `/assistant/${id}`, { method: "PATCH", body: JSON.stringify(payload) })
         : await vapi(key, "/assistant", { method: "POST", body: JSON.stringify(payload) });
-      members[who] = saved.id;
+      memberIds.set(name, saved.id);
     }
+  }
 
-    const squadName = `${NAME_PREFIX}-${p.tier}-panel${sfx}`;
+  // Squads: one per pair of accents, HR first, one-way handoff to the lead.
+  for (const p of expectedPanels()) {
+    const leadName = memberName(p.tier, "lead", p.lead);
+    const squadName = `${NAME_PREFIX}-${p.tier}-panel${panelSuffix(p.hr, p.lead).toLowerCase()}`;
     const squad = {
       name: squadName,
       members: [
         {
-          assistantId: members.hr,
+          assistantId: memberIds.get(memberName(p.tier, "hr", p.hr)),
           assistantDestinations: [{
             type: "assistant",
-            assistantName: `${NAME_PREFIX}-${p.tier}-panel_lead${sfx}`,
+            assistantName: leadName,
             // HR says the handover line herself; nothing extra is spoken.
             message: "",
             description: "Hand the candidate to the technical lead once the behavioural questions are done, or when told it is time to hand over.",
           }],
         },
-        { assistantId: members.lead },
+        { assistantId: memberIds.get(leadName) },
       ],
     };
     const squadId = squadByName.get(squadName);

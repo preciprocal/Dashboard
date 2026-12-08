@@ -47,6 +47,12 @@ export interface Persona {
    * person's photo needs their permission.
    */
   portrait?: string;
+  /**
+   * The accent this person speaks with: Indian English (unset) or American
+   * English. Per person, because panels are mixed: an American HR interviewer
+   * and an Indian lead on one call each keep their own voice.
+   */
+  accent?: "in" | "us";
 }
 
 export interface InterviewPanel {
@@ -56,18 +62,6 @@ export interface InterviewPanel {
   lead: Persona;
   /** Silent observer. */
   junior: Persona;
-  /**
-   * Which voices this panel speaks with. Unset is Indian English, the
-   * original panels. Names, faces and voices must agree: an American-English
-   * panel has names that fit it.
-   */
-  accent?: "in" | "us";
-  /**
-   * Background, for balance: panelFor picks a group first, each equally
-   * likely, then a panel within it, so a group with more panels is not
-   * picked more often.
-   */
-  group: "indian" | "chinese_american" | "american" | "black_american";
 }
 
 /**
@@ -77,53 +71,45 @@ export interface InterviewPanel {
  * is the property the old shape could not guarantee. Keep it that way when
  * adding one; assertPanelsAreDistinct() checks it.
  */
+// The people. Every HR and lead appears twice, once per round below, so
+// each background is equally likely in each role.
+const P = {
+  neha:    { name: "Neha Kulkarni",  initials: "NK", portrait: "/interviewers/hr-portrait.webp" },
+  priya:   { name: "Priya Menon",    initials: "PM", portrait: "/interviewers/hr-portrait.webp" },
+  grace:   { name: "Grace Liu",      initials: "GL", portrait: "/interviewers/grace-liu.webp", accent: "us" },
+  sarah:   { name: "Sarah Mitchell", initials: "SM", portrait: "/interviewers/sarah-mitchell.webp", accent: "us" },
+  jasmine: { name: "Jasmine Carter", initials: "JC", portrait: "/interviewers/jasmine-carter.webp", accent: "us" },
+  sanjay:  { name: "Sanjay Pillai",  initials: "SP", portrait: "/interviewers/sanjay-pillai.webp" },
+  rohan:   { name: "Rohan Sharma",   initials: "RS", portrait: "/interviewers/rohan-sharma.webp" },
+  daniel:  { name: "Daniel Chen",    initials: "DC", portrait: "/interviewers/daniel-chen.webp", accent: "us" },
+  michael: { name: "Michael Brooks", initials: "MB", portrait: "/interviewers/michael-brooks.webp", accent: "us" },
+  marcus:  { name: "Marcus Johnson", initials: "MJ", accent: "us" },
+  // Juniors do not speak.
+  jordan:  { name: "Jordan Hayes",   initials: "JH" },
+  meera:   { name: "Meera Joshi",    initials: "MJ" },
+  kevin:   { name: "Kevin Zhang",    initials: "KZ" },
+  ryan:    { name: "Ryan Cooper",    initials: "RC" },
+  aditya:  { name: "Aditya Nair",    initials: "AN" },
+  rahul:   { name: "Rahul Bose",     initials: "RB" },
+} satisfies Record<string, Persona>;
+
+/**
+ * Mixed panels: HR and lead are always from different backgrounds (Indian,
+ * Chinese-American, American, Black American), and the junior usually from a
+ * third. Two rounds of pairings, so every background is HR in two panels and
+ * lead in two: picking a panel uniformly gives each background 25% in each
+ * role.
+ */
 const PANELS: readonly InterviewPanel[] = [
-  {
-    group: "indian",
-    hr:     { name: "Priya Menon",      initials: "PM", portrait: "/interviewers/hr-portrait.webp" },
-    lead:   { name: "Rohan Sharma",     initials: "RS", portrait: "/interviewers/rohan-sharma.webp" },
-    junior: { name: "Aditya Nair",      initials: "AN" },
-  },
-  {
-    group: "indian",
-    hr:     { name: "Ananya Iyer",      initials: "AI", portrait: "/interviewers/hr-portrait.webp" },
-    lead:   { name: "Vikram Desai",     initials: "VD" },
-    junior: { name: "Meera Joshi",      initials: "MJ" },
-  },
-  {
-    group: "indian",
-    hr:     { name: "Kavya Reddy",      initials: "KR", portrait: "/interviewers/hr-portrait.webp" },
-    lead:   { name: "Arjun Malhotra",   initials: "AM", portrait: "/interviewers/sanjay-pillai.webp" },
-    junior: { name: "Rahul Bose",       initials: "RB" },
-  },
-  {
-    group: "indian",
-    hr:     { name: "Neha Kulkarni",    initials: "NK", portrait: "/interviewers/hr-portrait.webp" },
-    lead:   { name: "Sanjay Pillai",    initials: "SP", portrait: "/interviewers/sanjay-pillai.webp" },
-    junior: { name: "Divya Krishnan",   initials: "DK" },
-  },
-  {
-    group: "chinese_american",
-    accent: "us",
-    hr:     { name: "Grace Liu",        initials: "GL", portrait: "/interviewers/grace-liu.webp" },
-    lead:   { name: "Daniel Chen",      initials: "DC", portrait: "/interviewers/daniel-chen.webp" },
-    junior: { name: "Kevin Zhang",      initials: "KZ" },
-  },
-  {
-    group: "american",
-    accent: "us",
-    hr:     { name: "Sarah Mitchell",   initials: "SM" },
-    lead:   { name: "Michael Brooks",   initials: "MB" },
-    junior: { name: "Ryan Cooper",      initials: "RC" },
-  },
-  {
-    group: "black_american",
-    accent: "us",
-    hr:     { name: "Jasmine Carter",   initials: "JC" },
-    lead:   { name: "Marcus Johnson",   initials: "MJ" },
-    junior: { name: "Jordan Hayes",     initials: "JH" },
-  },
-] as const;
+  { hr: P.neha,    lead: P.daniel,  junior: P.jordan },
+  { hr: P.grace,   lead: P.michael, junior: P.meera  },
+  { hr: P.sarah,   lead: P.marcus,  junior: P.kevin  },
+  { hr: P.jasmine, lead: P.sanjay,  junior: P.ryan   },
+  { hr: P.priya,   lead: P.marcus,  junior: P.ryan   },
+  { hr: P.grace,   lead: P.rohan,   junior: P.jordan },
+  { hr: P.sarah,   lead: P.daniel,  junior: P.aditya },
+  { hr: P.jasmine, lead: P.michael, junior: P.rahul  },
+];
 
 /**
  * Same string hash the previous implementation used.
@@ -146,11 +132,7 @@ function hashOf(id: string): number {
  * is that the tile on screen and the name the voice says are the same string.
  */
 export function panelFor(interviewId: string): InterviewPanel {
-  const h = hashOf(interviewId);
-  const groups = [...new Set(PANELS.map((p) => p.group))];
-  const group = groups[h % groups.length];
-  const members = PANELS.filter((p) => p.group === group);
-  return members[Math.floor(h / groups.length) % members.length];
+  return PANELS[hashOf(interviewId) % PANELS.length];
 }
 
 /**
