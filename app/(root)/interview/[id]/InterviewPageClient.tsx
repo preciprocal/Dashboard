@@ -329,12 +329,12 @@ const InterviewDetailsClient = ({
     return [
       {
         id: "hr", name: names.hr.name, role: "HR Manager",
-        avatar: { initials: names.hr.initials, gradient: "from-pink-500 to-rose-600" },
+        avatar: { initials: names.hr.initials, gradient: "from-pink-500 to-rose-600" }, portrait: names.hr.portrait,
         status: "waiting", experience: "8+ years", isLead: false,
       },
       {
         id: "tech_recruiter", name: names.lead.name, role: `${interview.role} Lead`,
-        avatar: { initials: names.lead.initials, gradient: "from-blue-500 to-indigo-600" },
+        avatar: { initials: names.lead.initials, gradient: "from-blue-500 to-indigo-600" }, portrait: names.lead.portrait,
         status: "waiting", experience: "12+ years", isLead: true,
       },
       {
@@ -346,6 +346,7 @@ const InterviewDetailsClient = ({
             : roleNormalized.includes("analyst")   ? "from-orange-500 to-amber-600"
             : "from-teal-500 to-cyan-600",
         },
+        portrait: names.junior.portrait,
         status: "waiting", experience: "2 years", isLead: false,
       },
     ];
@@ -638,8 +639,11 @@ const InterviewDetailsClient = ({
             <ul className="space-y-3">
               {interviewPanel.map(panelist => (
                 <li key={panelist.id} className="flex items-center gap-3 min-w-0">
-                  <span className={`w-9 h-9 bg-gradient-to-br ${panelist.avatar.gradient} rounded-full flex items-center justify-center flex-shrink-0`}>
-                    <span className="text-white text-[12px] font-semibold">{panelist.avatar.initials}</span>
+                  <span className={`w-9 h-9 bg-gradient-to-br ${panelist.avatar.gradient} rounded-full flex items-center justify-center flex-shrink-0 overflow-hidden`}>
+                    {panelist.portrait
+                      // eslint-disable-next-line @next/next/no-img-element
+                      ? <img src={panelist.portrait} alt={panelist.name} className="w-full h-full object-cover" />
+                      : <span className="text-white text-[12px] font-semibold">{panelist.avatar.initials}</span>}
                   </span>
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center gap-1.5">

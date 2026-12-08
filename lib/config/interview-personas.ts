@@ -83,7 +83,7 @@ const PANELS: readonly InterviewPanel[] = [
   },
   {
     hr:     { name: "Neha Kulkarni",    initials: "NK" },
-    lead:   { name: "Sanjay Pillai",    initials: "SP" },
+    lead:   { name: "Sanjay Pillai",    initials: "SP", portrait: "/interviewers/sanjay-pillai.webp" },
     junior: { name: "Divya Krishnan",   initials: "DK" },
   },
 ] as const;
