@@ -161,14 +161,14 @@ export const technicalInterviewer: CreateAssistantDTO = {
     language: "en",
     endpointing: 300,
   },
-  // Indian-English, male, for the technical phase. Azure rather than the
-  // "vapi" provider, whose built-in set no longer has an Indian female voice,
-  // so both interviewers come from one provider and still sound like two
-  // different people. speed 1.1: Vapi's 1.0 is natural pace; 0.7 was sluggish.
+  // Indian-English, male, for the technical phase: Azure's HD (Dragon) model
+  // of Arjun. The standard Azure neural voices (Prabhat, Neerja) were what made
+  // the interviewers sound synthetic; the HD models are far more natural and
+  // keep the Indian accent the persona names are written for. Default speed:
+  // the HD voices are paced naturally already.
   voice: {
     provider: "azure",
-    voiceId: "en-IN-PrabhatNeural",
-    speed: 1.1,
+    voiceId: "en-IN-Arjun:DragonHDLatestNeural",
   },
   // A quiet office behind the voice, so the call does not sit in the dead
   // digital silence that gives a synthetic voice away.
@@ -237,15 +237,13 @@ export const behavioralInterviewer: CreateAssistantDTO = {
     language: "en",
     endpointing: 300,
   },
-  // Indian-English, female, for the behavioural phase. A different gender from
-  // the technical interviewer on purpose: a mixed interview hands off mid-call,
-  // and the voice changing is the clearest signal that someone else is asking.
-  // Other en-IN options that work: AnanyaNeural, KavyaNeural (female),
-  // AaravNeural (male).
+  // Indian-English, female, for the behavioural phase: Azure's HD (Dragon)
+  // model of Aarti. A different gender from the technical interviewer on
+  // purpose: a mixed interview hands off mid-call, and the voice changing is
+  // the clearest signal that someone else is asking.
   voice: {
     provider: "azure",
-    voiceId: "en-IN-NeerjaNeural",
-    speed: 1.1,
+    voiceId: "en-IN-Aarti:DragonHDLatestNeural",
   },
   backgroundSound: "office",
   backgroundDenoisingEnabled: true,
