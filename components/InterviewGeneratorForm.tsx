@@ -155,69 +155,32 @@ export default function InterviewGeneratorForm({ userId, initialRole, initialTyp
     }
     setIsGenerating(true);
     try {
-      const isMixed = formData.type === 'mixed';
-      if (isMixed) {
-        const [techRes, behavRes] = await Promise.all([
-          fetch('/api/vapi/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: { function_call: { name: 'generate_interview', parameters: {
-              role: formData.role, level: formData.level, type: 'technical',
-              amount: Math.ceil(formData.amount / 2), techstack: formData.techstack,
-              jobDescription: formData.jobDescription, userid: userId, applicationId,
-            }}}}) }),
-          fetch('/api/vapi/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: { function_call: { name: 'generate_interview', parameters: {
-              role: formData.role, level: formData.level, type: 'behavioural',
-              amount: Math.floor(formData.amount / 2), techstack: formData.techstack,
-              jobDescription: formData.jobDescription, userid: userId, applicationId,
-              skipUsageIncrement: true,
-            }}}}) }),
-        ]);
-        if (!techRes.ok)  { const e = await techRes.json()  as APIResponse; throw new Error(e.error || 'Failed to generate technical interview'); }
-        if (!behavRes.ok) { const e = await behavRes.json() as APIResponse; throw new Error(e.error || 'Failed to generate behavioral interview'); }
-        const [techData, behavData] = await Promise.all([techRes.json() as Promise<APIResponse>, behavRes.json() as Promise<APIResponse>]);
+      // Mixed used to be two separate interviews, technical and behavioural,
+      // opening the technical one: the lead always started and the panel call
+      // (HR first, then the lead) never ran. The generate route builds one
+      // mixed interview with both sets, which is what the panel needs.
+      const res = await fetch('/api/vapi/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: { function_call: { name: 'generate_interview', parameters: {
+          role: formData.role, level: formData.level, type: formData.type,
+          amount: formData.amount, techstack: formData.techstack,
+          jobDescription: formData.jobDescription, userid: userId, applicationId,
+        }}}}) });
+      if (!res.ok) { const e = await res.json() as APIResponse; throw new Error(e.error || 'Failed to generate interview'); }
+      const data = await res.json() as APIResponse;
 
-        // Validate IDs before any side effects
-        if (!techData.result?.interview?.id) throw new Error('Interview ID not found');
-        const interviewId = techData.result.interview.id;
+      // Validate ID before any side effects
+      if (!data.result?.interview?.id) throw new Error('Interview ID not found');
+      const interviewId = data.result.interview.id;
 
-        if (behavData.result?.interview?.id) {
-          sessionStorage.setItem('behavioralInterviewId', behavData.result.interview.id);
-        }
+      toast.success(formData.type === 'mixed' ? 'Interview sessions generated!' : 'Interview session generated!');
 
-        toast.success('Interview sessions generated!');
+      // Fire-and-forget notification - never blocks navigation
+      if (supabaseUser?.id) NotificationService.createNotification(supabaseUser.id, 'interview', 'Interview Session Ready',
+        `Your ${formData.type === 'technical' ? 'Technical' : formData.type === 'mixed' ? 'Mixed' : 'Behavioral'} ${formData.role} interview (${formData.amount} questions) is ready.`,
+        { actionUrl: `/interview/${interviewId}`, actionLabel: 'Start Interview' }
+      ).catch(err => console.error('Notification failed:', err));
 
-        // Fire-and-forget notification - never blocks navigation
-        if (supabaseUser?.id) NotificationService.createNotification(supabaseUser.id, 'interview', 'Interview Session Ready',
-          `Your mixed ${formData.role} interview (${Math.ceil(formData.amount / 2)} technical + ${Math.floor(formData.amount / 2)} behavioral) is ready.`,
-          { actionUrl: `/interview/${interviewId}`, actionLabel: 'Start Interview' }
-        ).catch(err => console.error('Notification failed:', err));
-
-        router.push(`/interview/${interviewId}`);
-
-      } else {
-        const res = await fetch('/api/vapi/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: { function_call: { name: 'generate_interview', parameters: {
-            role: formData.role, level: formData.level, type: formData.type,
-            amount: formData.amount, techstack: formData.techstack,
-            jobDescription: formData.jobDescription, userid: userId, applicationId,
-          }}}}) });
-        if (!res.ok) { const e = await res.json() as APIResponse; throw new Error(e.error || 'Failed to generate interview'); }
-        const data = await res.json() as APIResponse;
-
-        // Validate ID before any side effects
-        if (!data.result?.interview?.id) throw new Error('Interview ID not found');
-        const interviewId = data.result.interview.id;
-
-        toast.success('Interview session generated!');
-
-        // Fire-and-forget notification - never blocks navigation
-        if (supabaseUser?.id) NotificationService.createNotification(supabaseUser.id, 'interview', 'Interview Session Ready',
-          `Your ${formData.type === 'technical' ? 'Technical' : 'Behavioral'} ${formData.role} interview (${formData.amount} questions) is ready.`,
-          { actionUrl: `/interview/${interviewId}`, actionLabel: 'Start Interview' }
-        ).catch(err => console.error('Notification failed:', err));
-
-        router.push(`/interview/${interviewId}`);
-      }
+      router.push(`/interview/${interviewId}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to generate interview. Please try again.');
     } finally {
@@ -324,7 +287,7 @@ export default function InterviewGeneratorForm({ userId, initialRole, initialTyp
             );
           })}
         </div>
-        <Field label="Number of questions" hint={formData.type === 'mixed' ? `${Math.ceil(formData.amount / 2)} technical, ${Math.floor(formData.amount / 2)} behavioral` : '5 to 10 works well'}>
+        <Field label="Number of questions" hint={formData.type === 'mixed' ? `${formData.amount - Math.ceil(formData.amount * 0.6)} behavioral with HR, then ${Math.ceil(formData.amount * 0.6)} technical with the lead` : '5 to 10 works well'}>
           <div role="radiogroup" aria-label="Number of questions" className="flex gap-1 p-1 rounded-[var(--r-md)] ring-1 ring-inset ring-white/[0.07] bg-white/[0.02] sm:max-w-md">
             {[3, 5, 7, 10].map(n => (
               <button key={n} type="button" role="radio" aria-checked={formData.amount === n} onClick={() => setFormData(p => ({ ...p, amount: n }))} className={`${seg(formData.amount === n)} tabular-nums`}>{n}</button>

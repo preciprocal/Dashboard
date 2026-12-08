@@ -368,6 +368,7 @@ const FullScreenInterviewPanel = ({
   // how the screen ended up showing one person while the voice introduced
   // itself as another.
   const names = useMemo(() => panelFor(interviewId), [interviewId]);
+  const firstName = (userName || "").trim().split(/\s+/)[0] || "there";
 
   // ── Panel - uses the shared generator so names match the waiting room ──────
   const interviewPanel = useMemo(() => {
@@ -477,7 +478,9 @@ const FullScreenInterviewPanel = ({
             // One set of values for both members, so each has its own names
             // (see panelHrInterviewer in constants/index.ts).
             variableValues: {
-              user: userName,
+              // First name only: what an interviewer would say, and the voice
+              // mispronounced full names ("Ash Harle").
+              user: firstName,
               company_name: companyName?.trim() || "TechCorp",
               techstack: interviewRole,
               hr_name: names.hr.name,
@@ -487,6 +490,7 @@ const FullScreenInterviewPanel = ({
               hr_years: "four years",
               hr_description: "fostering our company culture and ensuring we bring in people who align with our values",
               lead_name: names.lead.name,
+              lead_first_name: names.lead.name.split(" ")[0],
               lead_role: "Senior Software Architect",
               lead_department: "engineering and infrastructure",
               lead_years: "six years",
@@ -636,7 +640,7 @@ const FullScreenInterviewPanel = ({
               ? "designing large-scale distributed systems and leading our architecture team"
               : "designing scalable systems and mentoring our engineering talent",
           techstack: interviewRole,
-          user:      userName,
+          user:      firstName,
         },
       });
     } catch (error) {
@@ -663,7 +667,7 @@ const FullScreenInterviewPanel = ({
     }
   }, [
     interviewId, userId, questions, phaseQuestions, technicalQuestions, behavioralQuestions,
-    interviewType, currentInterviewPhase, userName, interviewRole, companyName, names,
+    interviewType, currentInterviewPhase, firstName, interviewRole, companyName, names,
   ]);
 
   // ── Auto-start ─────────────────────────────────────────────────────────────

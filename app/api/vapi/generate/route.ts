@@ -175,16 +175,13 @@ export async function POST(req: NextRequest) {
           technicalQuestions = techQ;
           behavioralQuestions = behavQ;
 
-          const essentials = [
-            "Tell me about yourself and your journey in software development",
-            "Why should we hire you for this position?",
-            "What would be your approach in the first 90 days if you got this role?",
-          ];
-          essentials.forEach(q => {
-            if (!behavioralQuestions.some(bq => bq.toLowerCase().includes(q.split(" ")[0].toLowerCase()))) {
-              behavioralQuestions.unshift(q);
-            }
-          });
+          // HR opens the panel, so her first question is the usual opener. Only
+          // one, and worded for any role: three stock questions (one assuming
+          // "software development") overfilled HR's share of a short call.
+          const opener = "Tell me a bit about yourself and what drew you to this role.";
+          if (!behavioralQuestions.some(bq => /tell me (a bit )?about yourself/i.test(bq))) {
+            behavioralQuestions.unshift(opener);
+          }
         }
 
         const allQuestions = [...behavioralQuestions, ...technicalQuestions];
