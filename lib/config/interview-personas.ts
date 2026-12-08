@@ -62,6 +62,12 @@ export interface InterviewPanel {
    * panel has names that fit it.
    */
   accent?: "in" | "us";
+  /**
+   * Background, for balance: panelFor picks a group first, each equally
+   * likely, then a panel within it, so a group with more panels is not
+   * picked more often.
+   */
+  group: "indian" | "chinese_american" | "american" | "black_american";
 }
 
 /**
@@ -73,38 +79,45 @@ export interface InterviewPanel {
  */
 const PANELS: readonly InterviewPanel[] = [
   {
+    group: "indian",
     hr:     { name: "Priya Menon",      initials: "PM", portrait: "/interviewers/hr-portrait.webp" },
-    lead:   { name: "Rohan Sharma",     initials: "RS" },
+    lead:   { name: "Rohan Sharma",     initials: "RS", portrait: "/interviewers/rohan-sharma.webp" },
     junior: { name: "Aditya Nair",      initials: "AN" },
   },
   {
+    group: "indian",
     hr:     { name: "Ananya Iyer",      initials: "AI", portrait: "/interviewers/hr-portrait.webp" },
     lead:   { name: "Vikram Desai",     initials: "VD" },
     junior: { name: "Meera Joshi",      initials: "MJ" },
   },
   {
+    group: "indian",
     hr:     { name: "Kavya Reddy",      initials: "KR", portrait: "/interviewers/hr-portrait.webp" },
     lead:   { name: "Arjun Malhotra",   initials: "AM", portrait: "/interviewers/sanjay-pillai.webp" },
     junior: { name: "Rahul Bose",       initials: "RB" },
   },
   {
+    group: "indian",
     hr:     { name: "Neha Kulkarni",    initials: "NK", portrait: "/interviewers/hr-portrait.webp" },
     lead:   { name: "Sanjay Pillai",    initials: "SP", portrait: "/interviewers/sanjay-pillai.webp" },
     junior: { name: "Divya Krishnan",   initials: "DK" },
   },
   {
+    group: "chinese_american",
     accent: "us",
     hr:     { name: "Grace Liu",        initials: "GL", portrait: "/interviewers/grace-liu.webp" },
     lead:   { name: "Daniel Chen",      initials: "DC", portrait: "/interviewers/daniel-chen.webp" },
     junior: { name: "Kevin Zhang",      initials: "KZ" },
   },
   {
+    group: "american",
     accent: "us",
     hr:     { name: "Sarah Mitchell",   initials: "SM" },
     lead:   { name: "Michael Brooks",   initials: "MB" },
     junior: { name: "Ryan Cooper",      initials: "RC" },
   },
   {
+    group: "black_american",
     accent: "us",
     hr:     { name: "Jasmine Carter",   initials: "JC" },
     lead:   { name: "Marcus Johnson",   initials: "MJ" },
@@ -133,7 +146,11 @@ function hashOf(id: string): number {
  * is that the tile on screen and the name the voice says are the same string.
  */
 export function panelFor(interviewId: string): InterviewPanel {
-  return PANELS[hashOf(interviewId) % PANELS.length];
+  const h = hashOf(interviewId);
+  const groups = [...new Set(PANELS.map((p) => p.group))];
+  const group = groups[h % groups.length];
+  const members = PANELS.filter((p) => p.group === group);
+  return members[Math.floor(h / groups.length) % members.length];
 }
 
 /**
