@@ -455,7 +455,7 @@ const FullScreenInterviewPanel = ({
         const panelRes = await fetch("/api/interview/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phase: "mixed_panel" }),
+          body: JSON.stringify({ phase: "mixed_panel", accent: names.accent ?? "in" }),
         });
         const panel = panelRes.ok ? await panelRes.json().catch(() => null) as {
           panel: boolean; squadId?: string; plan?: string; maxDurationSeconds?: number;
@@ -562,7 +562,7 @@ const FullScreenInterviewPanel = ({
       const sessionRes = await fetch("/api/interview/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phase: sessionPhase }),
+        body: JSON.stringify({ phase: sessionPhase, accent: names.accent ?? "in" }),
       });
       if (!sessionRes.ok) {
         const { error } = await sessionRes.json().catch(() => ({ error: null }));

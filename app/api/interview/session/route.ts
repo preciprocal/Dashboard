@@ -33,6 +33,9 @@ export const runtime = 'nodejs';
 const schema = z.object({
   // 'mixed_panel': a mixed interview as one call with both interviewers.
   phase: z.enum(['technical', 'behavioural', 'mixed_technical', 'mixed_behavioural', 'mixed_panel']),
+  // The panel's voices (lib/config/interview-personas.ts). Picks between saved
+  // assistants with the same limits, so letting the client choose is safe.
+  accent: z.enum(['in', 'us']).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -46,6 +49,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid phase' }, { status: 400 });
     }
     const requested = parsed.data.phase;
+    const accent = parsed.data.accent ?? 'in';
 
     const [{ data: sub }, { data: profile }] = await Promise.all([
       supabaseAdmin
@@ -71,7 +75,7 @@ export async function POST(req: NextRequest) {
     // Not provisioned for this plan: say so, and the client runs the two-call
     // mixed flow instead, so nothing breaks before the squads exist.
     if (requested === 'mixed_panel') {
-      const squadId = panelSquadIdFor(planKey);
+      const squadId = panelSquadIdFor(planKey, accent);
       if (!squadId) return NextResponse.json({ panel: false });
       const maxDurationSeconds = INTERVIEW_DURATION_SECONDS[planKey];
       return NextResponse.json({
@@ -89,7 +93,7 @@ export async function POST(req: NextRequest) {
 
     let assistantId: string;
     try {
-      assistantId = assistantIdFor(planKey, phase);
+      assistantId = assistantIdFor(planKey, phase, accent);
     } catch (err) {
       // Name the missing variable in the response, not just the server log.
       //

@@ -26,8 +26,12 @@ import {
   expectedPanels,
   END_CALL_MESSAGE,
   type InterviewPhase,
+  type VoiceAccent,
 } from "../lib/config/interview-limits";
-import { technicalInterviewer, behavioralInterviewer, panelHrInterviewer, panelLeadInterviewer } from "../constants";
+
+const ACCENTS: VoiceAccent[] = ["in", "us"];
+const accentName = (accent: VoiceAccent) => (accent === "us" ? "_us" : "");
+import { technicalInterviewer, behavioralInterviewer, panelHrInterviewer, panelLeadInterviewer, VOICE_SETS } from "../constants";
 
 const API = "https://api.vapi.ai";
 const NAME_PREFIX = "preciprocal";
@@ -112,13 +116,15 @@ async function main() {
 
   const results: Array<{ envVar: string; id: string; action: string; seconds: number }> = [];
 
-  for (const e of expectedAssistants()) {
-    const name = assistantName(e.tier, e.phase);
+  for (const e of ACCENTS.flatMap((accent) => expectedAssistants(accent).map((x) => ({ ...x, accent })))) {
+    const name = assistantName(e.tier, e.phase) + accentName(e.accent);
     const base = baseFor(e.phase);
+    const role = base === behavioralInterviewer ? "hr" : "lead";
 
     const payload = {
       ...base,
       name,
+      voice: VOICE_SETS[e.accent][role],
       // The two derived fields. Everything else comes from constants/index.ts.
       maxDurationSeconds: e.expectedMaxDurationSeconds,
       endCallMessage: END_CALL_MESSAGE,
@@ -153,13 +159,15 @@ async function main() {
   const squadByName = new Map(existingSquads.filter((s) => s.name).map((s) => [s.name!, s.id]));
   const panelResults: Array<{ envVar: string; id: string; action: string }> = [];
 
-  for (const p of expectedPanels()) {
+  for (const p of ACCENTS.flatMap((accent) => expectedPanels(accent).map((x) => ({ ...x, accent })))) {
+    const sfx = accentName(p.accent);
     const members: Record<"hr" | "lead", string> = { hr: "", lead: "" };
     for (const who of ["hr", "lead"] as const) {
-      const name = `${NAME_PREFIX}-${p.tier}-panel_${who}`;
+      const name = `${NAME_PREFIX}-${p.tier}-panel_${who}${sfx}`;
       const payload = {
         ...(who === "hr" ? panelHrInterviewer : panelLeadInterviewer),
         name,
+        voice: VOICE_SETS[p.accent][who],
         maxDurationSeconds: p.maxDurationSeconds,
         endCallMessage: END_CALL_MESSAGE,
         silenceTimeoutSeconds: 30,
@@ -173,7 +181,7 @@ async function main() {
       members[who] = saved.id;
     }
 
-    const squadName = `${NAME_PREFIX}-${p.tier}-panel`;
+    const squadName = `${NAME_PREFIX}-${p.tier}-panel${sfx}`;
     const squad = {
       name: squadName,
       members: [
@@ -181,7 +189,7 @@ async function main() {
           assistantId: members.hr,
           assistantDestinations: [{
             type: "assistant",
-            assistantName: `${NAME_PREFIX}-${p.tier}-panel_lead`,
+            assistantName: `${NAME_PREFIX}-${p.tier}-panel_lead${sfx}`,
             // HR says the handover line herself; nothing extra is spoken.
             message: "",
             description: "Hand the candidate to the technical lead once the behavioural questions are done, or when told it is time to hand over.",

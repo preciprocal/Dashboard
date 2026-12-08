@@ -287,6 +287,23 @@ ${STAYING_IN_ROLE}`,
   },
 };
 
+// ─── Voice sets ───────────────────────────────────────────────────────────────
+//
+// Each panel speaks with the voices of its persona's accent
+// (lib/config/interview-personas.ts). All Azure HD models, chosen to match
+// the portraits, who are all in their forties: mature adult voices, not
+// young ones. The "in" set is what the interviewers above already use.
+export const VOICE_SETS = {
+  in: {
+    hr:   { provider: "azure", voiceId: "en-IN-Aarti:DragonHDLatestNeural" },
+    lead: { provider: "azure", voiceId: "en-IN-Arjun:DragonHDLatestNeural" },
+  },
+  us: {
+    hr:   { provider: "azure", voiceId: "en-US-Aria:DragonHDLatestNeural" },
+    lead: { provider: "azure", voiceId: "en-US-Andrew:DragonHDLatestNeural" },
+  },
+} as const;
+
 // ─── Panel interviewers (mixed interviews, one call) ─────────────────────────
 //
 // The same two interviewers, rewritten for a panel: both are on one Vapi call

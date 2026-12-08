@@ -153,9 +153,20 @@ export function durationForPhase(
  * is the unenforced one - a quiet fallback would disable the cap without
  * anything appearing to be wrong.
  */
-export function assistantIdFor(planKey: keyof PlanLimits, phase: InterviewPhase): string {
+/**
+ * Which voice set a panel speaks with: Indian English (the original panels)
+ * or American English. Each accent has its own saved assistants, so the
+ * voice follows the persona while the limits stay server-side.
+ */
+export type VoiceAccent = "in" | "us";
+const accentSuffix = (accent: VoiceAccent) => (accent === "us" ? "_US" : "");
+
+export function assistantIdFor(planKey: keyof PlanLimits, phase: InterviewPhase, accent: VoiceAccent = "in"): string {
   const tier = planKey === "admin" ? "premium" : planKey;
-  const envVar = `VAPI_ASSISTANT_${tier.toUpperCase()}_${phase.toUpperCase()}`;
+  const base = `VAPI_ASSISTANT_${tier.toUpperCase()}_${phase.toUpperCase()}`;
+  // An accent not provisioned yet falls back to the Indian-English set rather
+  // than failing the interview.
+  const envVar = process.env[base + accentSuffix(accent)] ? base + accentSuffix(accent) : base;
   const id = process.env[envVar];
   if (!id) {
     throw new Error(
@@ -167,7 +178,7 @@ export function assistantIdFor(planKey: keyof PlanLimits, phase: InterviewPhase)
 }
 
 /** Every (plan, phase) pair that needs a saved assistant. For the snapshot export. */
-export function expectedAssistants(): Array<{
+export function expectedAssistants(accent: VoiceAccent = "in"): Array<{
   tier: "free" | "pro" | "premium";
   phase: InterviewPhase;
   envVar: string;
@@ -184,7 +195,7 @@ export function expectedAssistants(): Array<{
     phases.map((phase) => ({
       tier,
       phase,
-      envVar: `VAPI_ASSISTANT_${tier.toUpperCase()}_${phase.toUpperCase()}`,
+      envVar: `VAPI_ASSISTANT_${tier.toUpperCase()}_${phase.toUpperCase()}${accentSuffix(accent)}`,
       expectedMaxDurationSeconds: durationForPhase(tier, phase),
     })),
   );
@@ -210,20 +221,21 @@ export function expectedAssistants(): Array<{
 export const PANEL_HR_SHARE = MIXED_SPLIT.behavioural;
 
 /** Saved panel squad for a plan, or null when not provisioned (the client then uses the two-call flow). */
-export function panelSquadIdFor(planKey: keyof PlanLimits): string | null {
+export function panelSquadIdFor(planKey: keyof PlanLimits, accent: VoiceAccent = "in"): string | null {
   const tier = planKey === "admin" ? "premium" : planKey;
-  return process.env[`VAPI_SQUAD_${tier.toUpperCase()}_PANEL`] || null;
+  const base = `VAPI_SQUAD_${tier.toUpperCase()}_PANEL`;
+  return process.env[base + accentSuffix(accent)] || process.env[base] || null;
 }
 
 /** The panel squads and their two members, for provisioning. */
-export function expectedPanels(): Array<{
+export function expectedPanels(accent: VoiceAccent = "in"): Array<{
   tier: "free" | "pro" | "premium";
   envVar: string;
   maxDurationSeconds: number;
 }> {
   return (["free", "pro", "premium"] as const).map((tier) => ({
     tier,
-    envVar: `VAPI_SQUAD_${tier.toUpperCase()}_PANEL`,
+    envVar: `VAPI_SQUAD_${tier.toUpperCase()}_PANEL${accentSuffix(accent)}`,
     maxDurationSeconds: INTERVIEW_DURATION_SECONDS[tier],
   }));
 }

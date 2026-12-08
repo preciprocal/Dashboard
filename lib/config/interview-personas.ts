@@ -56,6 +56,12 @@ export interface InterviewPanel {
   lead: Persona;
   /** Silent observer. */
   junior: Persona;
+  /**
+   * Which voices this panel speaks with. Unset is Indian English, the
+   * original panels. Names, faces and voices must agree: an American-English
+   * panel has names that fit it.
+   */
+  accent?: "in" | "us";
 }
 
 /**
@@ -85,6 +91,12 @@ const PANELS: readonly InterviewPanel[] = [
     hr:     { name: "Neha Kulkarni",    initials: "NK", portrait: "/interviewers/hr-portrait.webp" },
     lead:   { name: "Sanjay Pillai",    initials: "SP", portrait: "/interviewers/sanjay-pillai.webp" },
     junior: { name: "Divya Krishnan",   initials: "DK" },
+  },
+  {
+    accent: "us",
+    hr:     { name: "Grace Liu",        initials: "GL" },
+    lead:   { name: "Daniel Chen",      initials: "DC", portrait: "/interviewers/daniel-chen.webp" },
+    junior: { name: "Kevin Zhang",      initials: "KZ" },
   },
 ] as const;
 
