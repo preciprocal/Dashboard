@@ -80,7 +80,8 @@ export interface CreatorStats {
 
 interface CommissionRow {
   id: string;
-  user_id: string;
+  // Null once the referred account is deleted (0074): the earning stays.
+  user_id: string | null;
   status: 'pending' | 'paid' | 'void';
   invoice_paid_cents: number;
   commission_cents: number;
@@ -114,7 +115,7 @@ export async function creatorStats(a: CreatorRow): Promise<CreatorStats> {
 
   // Stable, anonymous numbering: the order each user first earned.
   const userNo = new Map<string, number>();
-  for (const r of rows) if (!userNo.has(r.user_id)) userNo.set(r.user_id, userNo.size + 1);
+  for (const r of rows) if (r.user_id && !userNo.has(r.user_id)) userNo.set(r.user_id, userNo.size + 1);
 
   return {
     link: a.slug ? `${LINK_BASE}${encodeURIComponent(a.slug)}` : null,
@@ -123,7 +124,8 @@ export async function creatorStats(a: CreatorRow): Promise<CreatorStats> {
     months: Number(a.commission_months),
     clicks: clicks.count ?? 0,
     signups: signups.count ?? 0,
-    payingUsers: new Set(live.map(r => r.user_id)).size,
+    // A deleted account still counts in earnings, not as a paying user.
+    payingUsers: new Set(live.map(r => r.user_id).filter(Boolean)).size,
     currency: rows[0]?.currency ?? 'usd',
     pendingCents: rows.filter(r => r.status === 'pending' && Date.parse(r.available_at) > now).reduce((s, r) => s + r.commission_cents, 0),
     readyCents: rows.filter(isReady).reduce((s, r) => s + r.commission_cents, 0),
@@ -131,7 +133,7 @@ export async function creatorStats(a: CreatorRow): Promise<CreatorStats> {
     recent: rows.slice(-25).reverse().map(r => ({
       id: r.id,
       month: r.created_at,
-      user: `User ${userNo.get(r.user_id)}`,
+      user: r.user_id ? `User ${userNo.get(r.user_id)}` : 'Deleted account',
       period: r.period_index,
       planCents: r.invoice_paid_cents,
       commissionCents: r.commission_cents,
