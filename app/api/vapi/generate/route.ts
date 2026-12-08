@@ -182,6 +182,9 @@ export async function POST(req: NextRequest) {
           if (!behavioralQuestions.some(bq => /tell me (a bit )?about yourself/i.test(bq))) {
             behavioralQuestions.unshift(opener);
           }
+          // The opener counts toward the number the candidate chose, so three
+          // questions means three, not three plus the opener.
+          behavioralQuestions = behavioralQuestions.slice(0, Math.max(1, behavCount));
         }
 
         const allQuestions = [...behavioralQuestions, ...technicalQuestions];

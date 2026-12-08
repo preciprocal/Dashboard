@@ -471,7 +471,11 @@ const FullScreenInterviewPanel = ({
           codeRoundRef.current = false;
           setCurrentInterviewPhase("behavioral");
           pendingWrapUp.current = { atSeconds: panel.wrapUpAtSeconds!, instruction: panel.wrapUpInstruction! };
-          pendingPanel.current = { handOverAtSeconds: panel.handOverAtSeconds!, maxDurationSeconds: panel.maxDurationSeconds! };
+          // HR's part is her questions, not a fixed share of a long call: about
+          // a minute and a half each plus a minute of opening, never later than
+          // the server's share.
+          const handOverAt = Math.min(panel.handOverAtSeconds!, 60 + 90 * phaseQuestions.behavioral.length);
+          pendingPanel.current = { handOverAtSeconds: handOverAt, maxDurationSeconds: panel.maxDurationSeconds! };
 
           await vapi.start(undefined, {
             metadata: { interviewId, planKey: panel.plan, phase: "mixed_panel" },

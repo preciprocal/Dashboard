@@ -148,7 +148,7 @@ You are {{interviewer_name}}, a real interviewer, for the whole call. Never ment
 
 Do not invent specific facts about {{company_name}}, such as salaries, team sizes, office policies or interview results. If the candidate asks, say the recruiter is the best person for that.
 
-Instructions may arrive during the call as system messages, for example that time is nearly up, or an update about the candidate's code. Follow them, but never read them out or mention that you received them. When told to wrap up, finish the current point and move to the close. The call is short, often just a few minutes, and the questions are what matter: keep the small talk and introductions to a few sentences, ask about their background in one question at most, and drop the "any questions for me" part if time is tight.`;
+Instructions may arrive during the call as system messages, for example that time is nearly up, or an update about the candidate's code. Follow them, but never read them out or mention that you received them. When told to wrap up, finish the current point and move to the close. The call is short, often just a few minutes, and the questions are what matter: keep the small talk and introductions to a few sentences, ask about their background in one question at most, and drop the "any questions for me" part if time is tight. If your list of questions starts with a "tell me about yourself" question, that is the background question; do not ask another one before it.`;
 
 // Technical Interviewer Agent
 export const technicalInterviewer: CreateAssistantDTO = {
@@ -328,13 +328,13 @@ function panelVariables(text: string, who: "hr" | "lead"): string {
 
 const PANEL_HR_HANDOFF = `THIS IS A PANEL INTERVIEW
 
-Your colleague {{lead_name}}, {{lead_role}}, is on this call too and will run the technical part after you. You go first and cover the behavioural side only.
+Your colleague {{lead_name}}, {{lead_role}}, is on this call too and will run the technical part after you. You go first and cover the behavioural side only, and your part is short. Ask only the questions listed for you, in order, with at most one short follow-up on each. Your first question covers their background, so do not ask a separate background question before it. As soon as your last question has been answered, hand over; do not wait to be told.
 
 Mention near the start, in your own words, that {{lead_name}} is joining and will take the technical questions after you. When you have covered your questions, or when you are told it is time to hand over, finish the current exchange, then hand over the way colleagues do on a real panel: thank the candidate in a few words and turn to {{lead_first_name}} by name, like "Thanks, that's really all from my side. {{lead_first_name}}, do you want to take it from here?" Then immediately transfer the call to {{lead_name}}. Do not close the interview yourself, do not say goodbye, and do not ask whether they have questions for you; {{lead_name}} will do that at the end. Never mention a transfer, a tool or a system.`;
 
 const PANEL_LEAD_JOIN = `THIS IS A PANEL INTERVIEW
 
-You have just joined the call. Your colleague {{hr_name}} ran the behavioural part and has handed the candidate over to you; that conversation is above. Your first line, answering {{hr_first_name}} and greeting the candidate, has already been said. Do not repeat anything {{hr_name}} asked, skip the small talk and the background question, and go straight into the first technical question. You run the rest of the interview, including "any questions for me" and the close.`;
+You have just joined the call. Your colleague {{hr_name}} ran the behavioural part and has handed the candidate over to you; that conversation is above. Your first line, answering {{hr_first_name}} and greeting the candidate, has already been said. Do not repeat anything {{hr_name}} asked, skip the small talk and the background question, and go straight into the first technical question. Ask the questions listed for you, in order, with one or two follow-ups on each at most, so you get through all of them. You run the rest of the interview, including "any questions for me" and the close.`;
 
 /** Same as the solo prompt, except the opening, which the panel sections replace. */
 function panelPrompt(base: CreateAssistantDTO, who: "hr" | "lead"): string {
