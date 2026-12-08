@@ -128,56 +128,64 @@ interface FullScreenInterviewPanelProps {
   onExit: () => void;
 }
 
-// ─── Avatar ───────────────────────────────────────────────────────────────────
+// ─── Portrait ─────────────────────────────────────────────────────────────────
 //
-// Initials on a gradient. There is no video, and there never was: this
-// component used to accept a videoSrc and render a <video> that faded in over
-// the initials on load. Every src pointed into /videos/, which does not exist
-// in public/ - so every request 404'd, onError fired, and the initials showed
-// anyway.
+// A panelist's face. A portrait image when the persona has one
+// (lib/config/interview-personas.ts, `portrait`), otherwise initials on the
+// persona's gradient. There is no video: the old <video> pointed into a
+// /videos/ folder that never existed, so every tile 404'd back to initials.
+// Portraits must match the persona (name, and gender to the en-IN voice).
 //
-// Removed rather than left in place with the files added later. The markup was
-// dead weight on every panelist tile, and the initials are not a fallback: they
-// are what every candidate has always seen, and what the persona list in
-// lib/config/interview-personas.ts is written around.
-//
-// If video avatars are ever wanted, they need to match the personas - Indian
-// names and gendered to the en-IN voices - so dropping a generic stock loop in
-// would reintroduce the mismatch that list exists to prevent.
+// The speaking state is the ring; the stage adds a glow driven by the real
+// voice level (see stageGlowRef in the panel).
 
-const VideoAvatar = ({
-  initials,
-  gradient,
-  isSpeaking,
-  size = "large",
+type PortraitPersona = {
+  name: string;
+  avatar: { initials: string; gradient: string };
+  portrait?: string;
+};
+
+const PORTRAIT_SIZE = {
+  stage: "w-36 h-36 sm:w-44 sm:h-44 text-4xl sm:text-5xl",
+  small: "w-9 h-9 sm:w-14 sm:h-14 text-[13px] sm:text-lg",
+  mini:  "w-9 h-9 text-[13px]",
+} as const;
+
+const Portrait = ({
+  persona,
+  size,
+  speaking = false,
 }: {
-  initials: string;
-  gradient: string;
-  isSpeaking?: boolean;
-  size?: "small" | "large";
+  persona: PortraitPersona;
+  size: keyof typeof PORTRAIT_SIZE;
+  speaking?: boolean;
 }) => {
-  const sizeClasses = size === "small"
-    ? "w-12 h-12 sm:w-16 sm:h-16 md:w-20 md:h-20"
-    : "w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24";
-  const textSize = size === "small"
-    ? "text-base sm:text-lg md:text-xl"
-    : "text-lg sm:text-xl md:text-2xl";
-
+  const [failed, setFailed] = useState(false);
+  const showImage = !!persona.portrait && !failed;
   return (
-    <div className={`relative ${sizeClasses} mx-auto mb-2 sm:mb-3`}>
-      <div
-        className={`w-full h-full bg-gradient-to-br ${gradient} rounded-full flex items-center justify-center border-2 border-[var(--border)] transition-all duration-300 ${isSpeaking ? "scale-105" : ""}`}
-      >
-        <span className={`text-white ${textSize} font-bold`}>{initials}</span>
-      </div>
-      {isSpeaking && (
-        <div className="absolute inset-0 rounded-full pointer-events-none">
-          <div className="absolute inset-0 rounded-full border border-blue-400 animate-ping opacity-75"></div>
-        </div>
+    <div
+      className={`relative ${PORTRAIT_SIZE[size]} rounded-full flex-shrink-0 overflow-hidden flex items-center justify-center font-semibold text-white bg-gradient-to-br ${persona.avatar.gradient} ring-2 transition-[box-shadow,ring-color] duration-200 ${
+        speaking ? "ring-blue-400/80 shadow-[0_0_0_4px_rgba(96,165,250,0.15)]" : "ring-white/10"
+      }`}
+    >
+      {showImage ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={persona.portrait} alt={persona.name} className="w-full h-full object-cover" onError={() => setFailed(true)} />
+      ) : (
+        <span className="font-display tracking-tight">{persona.avatar.initials}</span>
       )}
     </div>
   );
 };
+
+/** Three bars that move while someone is speaking. */
+const VoiceBars = () => (
+  <span className="inline-flex items-end gap-[2px] h-3" aria-hidden>
+    {[0, 150, 300].map(d => (
+      <span key={d} className="w-[3px] rounded-full bg-blue-300 animate-[voicebar_0.9s_ease-in-out_infinite]" style={{ animationDelay: `${d}ms`, height: "100%", transformOrigin: "bottom" }} />
+    ))}
+  </span>
+);
 
 // ─── Exit confirmation dialog ─────────────────────────────────────────────────
 
@@ -229,10 +237,8 @@ const FullScreenInterviewPanel = ({
   const [isAudioOn,              setIsAudioOn]              = useState(initialAudioOn);
   const [isSpeakerOn,            setIsSpeakerOn]            = useState(initialSpeakerOn);
   const [callDuration,           setCallDuration]           = useState(0);
-  const [connectionQuality,      setConnectionQuality]      = useState<'excellent' | 'good' | 'poor'>('excellent');
   const [callStatus,             setCallStatus]             = useState<CallStatus>(CallStatus.INACTIVE);
   const [messages,               setMessages]               = useState<SavedMessage[]>([]);
-  const [lastMessage,            setLastMessage]            = useState<string>("");
   const [isGeneratingFeedback,   setIsGeneratingFeedback]   = useState(false);
   const [feedbackError,          setFeedbackError]          = useState<string | null>(null);
   const [currentQuestionIndex,   setCurrentQuestionIndex]   = useState(0);
@@ -361,12 +367,12 @@ const FullScreenInterviewPanel = ({
     return [
       {
         id: "hr", name: names.hr.name, role: "HR Manager",
-        avatar: { initials: names.hr.initials, gradient: "from-pink-500 to-rose-600" },
+        avatar: { initials: names.hr.initials, gradient: "from-pink-500 to-rose-600" }, portrait: names.hr.portrait,
         status: "available", experience: "8+ years", isLead: false, isSpeaking: speakingPersonId === "hr",
       },
       {
         id: "tech_recruiter", name: names.lead.name, role: `${interviewRole} Lead`,
-        avatar: { initials: names.lead.initials, gradient: "from-blue-500 to-indigo-600" },
+        avatar: { initials: names.lead.initials, gradient: "from-blue-500 to-indigo-600" }, portrait: names.lead.portrait,
         status: callStatus === CallStatus.ACTIVE ? "presenting" : "available",
         experience: "12+ years", isLead: true, isSpeaking: speakingPersonId === "tech_recruiter",
       },
@@ -379,6 +385,7 @@ const FullScreenInterviewPanel = ({
             : roleNormalized.includes("analyst")   ? "from-orange-500 to-amber-600"
             : "from-teal-500 to-cyan-600",
         },
+        portrait: names.junior.portrait,
         status: "attentive", experience: "2 years", isLead: false, isSpeaking: speakingPersonId === "junior",
       },
       {
@@ -721,30 +728,6 @@ const FullScreenInterviewPanel = ({
     }, 1000);
     return () => clearInterval(timer);
   }, []);
-
-  // ── Connection quality (simulated) ─────────────────────────────────────────
-  // NOTE: this is simulated. Ideally hook into a real VAPI connection-quality
-  // event. The indicator is hidden when the call is not active so it cannot
-  // show a misleading "poor" warning while connecting.
-  useEffect(() => {
-    if (callStatus !== CallStatus.ACTIVE) return;
-    const qualityCheck = setInterval(() => {
-      const qualities = ['excellent', 'good', 'poor'] as const;
-      const weights   = [0.7, 0.25, 0.05];
-      const random    = Math.random();
-      let cumulative  = 0;
-      for (let i = 0; i < qualities.length; i++) {
-        cumulative += weights[i];
-        if (random < cumulative) { setConnectionQuality(qualities[i]); break; }
-      }
-    }, 10000);
-    return () => clearInterval(qualityCheck);
-  }, [callStatus]);
-
-  // ── Last message ───────────────────────────────────────────────────────────
-  useEffect(() => {
-    if (messages.length > 0) setLastMessage(messages[messages.length - 1].content);
-  }, [messages]);
 
   // ── Feedback on completion ─────────────────────────────────────────────────
   // A failure here means the user's completed interview transcript couldn't
@@ -1173,16 +1156,53 @@ const FullScreenInterviewPanel = ({
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const getConnectionIcon = () => {
-    switch (connectionQuality) {
-      case 'excellent': return <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />;
-      case 'good':      return <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400"  />;
-      case 'poor':      return <AlertCircle  className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-red-400"    />;
-    }
-  };
+  // ── Layout state ───────────────────────────────────────────────────────────
+  // The stage shows one interviewer: whoever spoke last, so it does not go
+  // blank between sentences. Before anyone speaks it is the interviewer this
+  // phase belongs to.
+  const [stageId, setStageId] = useState<string | null>(null);
+  useEffect(() => { if (speakingPersonId) setStageId(speakingPersonId); }, [speakingPersonId]);
+  const defaultStage = currentInterviewPhase === "behavioral" ? "hr" : "tech_recruiter";
+  const panelists    = interviewPanel.filter(p => p.id !== "candidate");
+  const self         = interviewPanel.find(p => p.id === "candidate")!;
+  const stage        = panelists.find(p => p.id === (stageId ?? defaultStage)) ?? panelists[1];
 
+  // The interviewer's line under the stage, as captions.
+  const lastAssistantLine = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) if (messages[i].role === "assistant") return messages[i].content;
+    return "";
+  }, [messages]);
 
-  const currentSpeaker = interviewPanel.find(p => p.id === speakingPersonId);
+  // Transcript list: newest at the bottom, kept in view.
+  const transcriptEnd = useRef<HTMLDivElement>(null);
+  useEffect(() => { transcriptEnd.current?.scrollIntoView({ block: "end" }); }, [messages.length]);
+
+  // Voice level drives the stage glow through a CSS variable set directly on
+  // the element: volume-level fires many times a second and must not
+  // re-render the panel.
+  const stageGlowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onVolume = (v: number) => {
+      stageGlowRef.current?.style.setProperty("--vl", String(Math.min(1, Math.max(0, v * 1.6))));
+    };
+    vapi.on("volume-level", onVolume);
+    return () => { vapi.off("volume-level", onVolume); };
+  }, []);
+
+  const isActive      = callStatus === CallStatus.ACTIVE;
+  const questionShown = isActive ? Math.max(1, currentQuestionIndex) : 1;
+  const progressPct   = totalQuestions > 0 ? Math.min(100, Math.round((questionShown / totalQuestions) * 100)) : 0;
+  const typeLabel     = interviewType === "system-design" ? "System design"
+    : interviewType.charAt(0).toUpperCase() + interviewType.slice(1);
+  // A two-round interview has two interviewers in one transcript, so their
+  // lines are labelled by role there rather than with the current name.
+  const nameOf        = (role: SavedMessage["role"]) => role === "user" ? "You"
+    : interviewType === "mixed" ? "Interviewer" : stage.name.split(" ")[0];
+
+  const dockButton = (on: boolean) =>
+    `w-11 h-11 rounded-full flex items-center justify-center transition-colors ${
+      on ? "text-white bg-white/[0.06] hover:bg-white/[0.12]" : "bg-rose-500 text-white hover:bg-rose-400"
+    }`;
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -1257,153 +1277,110 @@ const FullScreenInterviewPanel = ({
         </div>
       )}
 
-      {/* Header */}
-      <div className="bg-[var(--bg-surface)] backdrop-blur-xl border-b border-[var(--border)] px-3 sm:px-4 md:px-6 py-2 sm:py-2.5 md:py-3 flex-shrink-0">
-        <div className="flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2 sm:gap-3 md:gap-4 min-w-0 flex-1">
-            <button
-              onClick={handleExitRequest}
-              aria-label="Exit interview"
-              className="p-1.5 sm:p-2 rounded-lg text-slate-400 hover:text-slate-300 hover:bg-white/[0.072] transition-colors flex-shrink-0"
-            >
-              <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5" />
-            </button>
-            <div className="w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 bg-[var(--accent)] rounded-lg flex items-center justify-center flex-shrink-0">
-              <span className="text-white text-xs sm:text-sm font-semibold">AI</span>
-            </div>
-            <div className="min-w-0 flex-1">
-              <h1 className="text-white font-medium text-xs sm:text-sm md:text-base truncate">Interview Conference</h1>
-              <p className="text-slate-400 text-xs truncate">
-                {interviewRole} {interviewType && `• ${interviewType === "system-design" ? "System Design" : interviewType.charAt(0).toUpperCase() + interviewType.slice(1)}`}
-                {interviewType === "mixed" && currentInterviewPhase && (
-                  <span className="hidden sm:inline"> • {currentInterviewPhase === "behavioral" ? "Behavioral (1/2)" : "Technical (2/2)"}</span>
-                )}
-                {interviewType !== "mixed" && currentInterviewPhase && (
-                  <span className="hidden sm:inline"> ({currentInterviewPhase.charAt(0).toUpperCase() + currentInterviewPhase.slice(1)} Round)</span>
-                )}
-              </p>
-            </div>
-          </div>
+      {/* ── Top bar ───────────────────────────────────────────────────────── */}
+      <header className="flex-shrink-0 border-b border-[var(--border)] bg-[var(--bg-surface)]/80 backdrop-blur-xl px-3 sm:px-5 h-14 flex items-center gap-3">
+        <button
+          onClick={handleExitRequest}
+          aria-label="Exit interview"
+          className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors flex-shrink-0"
+        >
+          <ArrowLeft className="w-[18px] h-[18px]" />
+        </button>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-white font-medium text-[14px] truncate">
+            {interviewRole}{companyName?.trim() ? <span className="text-slate-400 font-normal"> · {companyName}</span> : null}
+          </h1>
+          <p className="text-slate-500 text-[12px] truncate">{typeLabel} interview</p>
+        </div>
 
-          {/* Connection quality + timer - only shown when call is active */}
-          {callStatus === CallStatus.ACTIVE && (
-            <div className="hidden lg:flex items-center gap-3 xl:gap-4 text-xs xl:text-sm text-slate-400 flex-shrink-0">
-              {getConnectionIcon()}
-              <span className="capitalize hidden xl:inline text-slate-400">{connectionQuality}</span>
-              <div className="flex items-center gap-1.5 sm:gap-2 text-slate-400">
-                <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span>{formatDuration(callDuration)}</span>
-              </div>
-              {/* Recording badge only shown when call is active */}
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <div className="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-red-500 rounded-full animate-pulse"></div>
-                <span className="text-red-400">Recording</span>
-              </div>
-            </div>
+        {/* Rounds, for a two-part interview */}
+        {interviewType === "mixed" && (
+          <div className="hidden md:flex items-center gap-2 text-[12px]">
+            {(["behavioral", "technical"] as const).map((ph, i) => {
+              const done = ph === "behavioral" && currentInterviewPhase === "technical";
+              const now  = currentInterviewPhase === ph || (!currentInterviewPhase && i === 0);
+              return (
+                <div key={ph} className="flex items-center gap-2">
+                  {i > 0 && <span className={`w-6 h-px ${done ? "bg-[var(--accent)]" : "bg-white/15"}`} />}
+                  <span className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full ring-1 ring-inset ${
+                    now ? "text-white ring-[var(--accent)]/60 bg-[var(--accent)]/15"
+                      : done ? "text-slate-300 ring-white/10" : "text-slate-500 ring-white/10"
+                  }`}>
+                    {done ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <span className={`w-1.5 h-1.5 rounded-full ${now ? "bg-[var(--accent)]" : "bg-white/25"}`} />}
+                    {ph === "behavioral" ? "Behavioral" : "Technical"}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="flex items-center gap-3 sm:gap-4 flex-shrink-0 text-[12.5px] text-slate-400 tabular-nums">
+          <div className="hidden sm:flex flex-col items-end gap-1 w-28">
+            <span>Question {questionShown} of {totalQuestions}</span>
+            <span className="w-full h-1 rounded-full bg-white/[0.08] overflow-hidden">
+              <span className="block h-full rounded-full bg-gradient-to-r from-[#6e79d6] to-[#a78bfa] transition-[width] duration-500" style={{ width: `${progressPct}%` }} />
+            </span>
+          </div>
+          {isActive && (
+            <>
+              <span className="inline-flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" />{formatDuration(callDuration)}</span>
+              <span className="inline-flex items-center gap-1.5 text-rose-300">
+                <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                <span className="hidden sm:inline">Recording</span>
+              </span>
+            </>
           )}
         </div>
-      </div>
+      </header>
 
-      {/* Video Grid */}
-      <div className="flex-1 flex flex-col min-h-0">
-        {/* With the editor open, it takes the right half on large screens.
-            Below lg there is no room for both, so the editor replaces the
-            panel tiles until it is hidden again; the call keeps running. */}
-        <div className="flex-1 flex min-h-0">
-        <div className={`flex-1 grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3 md:gap-4 p-3 sm:p-4 md:p-6 min-h-0 overflow-y-auto ${
-          codeOpen && isCodeRound ? "hidden lg:grid" : "grid"
-        }`}>
-          {interviewPanel.map((participant) => {
-            const isCurrentSpeaker = speakingPersonId === participant.id;
-            const isSelf           = (participant as { isCurrentUser?: boolean }).isCurrentUser === true;
-            // The camera belongs in the candidate's own cell, not in a
-            // floating thumbnail pinned over the panel. Every other seat at
-            // this table is a tile; theirs was a corner overlay.
-            const showSelfVideo    = isSelf && callStatus === CallStatus.ACTIVE && isVideoOn;
-            return (
-              <div
-                key={participant.id}
-                className={`bg-white/[0.024] backdrop-blur-xl rounded-2xl flex flex-col justify-center items-center p-4 sm:p-5 md:p-6 border relative overflow-hidden transition-all duration-300 ${
-                  (participant as { isLead?: boolean }).isLead      ? "border-blue-500/30 shadow-lg "
-                    : (participant as { isCurrentUser?: boolean }).isCurrentUser ? "border-purple-500/30 shadow-lg "
-                    : "border-slate-800"
-                } ${isCurrentSpeaker ? "ring-2 ring-blue-500/50 scale-[1.02] shadow-xl " : ""}`}
-              >
-                {(participant as { isLead?: boolean }).isLead && (
-                  <div className="absolute top-2 sm:top-3 md:top-4 right-2 sm:right-3 md:right-4 bg-[var(--accent)] text-white text-xs sm:text-sm px-2 sm:px-3 py-0.5 sm:py-1 rounded-full font-medium">Lead</div>
-                )}
-                {(participant as { isCurrentUser?: boolean }).isCurrentUser && (
-                  <div className="absolute top-2 sm:top-3 md:top-4 right-2 sm:right-3 md:right-4 bg-[var(--accent)] text-white text-xs sm:text-sm px-2 sm:px-3 py-0.5 sm:py-1 rounded-full font-medium">You</div>
-                )}
-                {isSelf && callStatus === CallStatus.ACTIVE && (
-                  <video
-                    ref={selfViewRef}
-                    autoPlay playsInline muted
-                    className={`absolute inset-0 w-full h-full object-cover scale-x-[-1] transition-opacity duration-300 ${
-                      showSelfVideo ? "opacity-100" : "opacity-0 pointer-events-none"
-                    }`}
-                  />
-                )}
+      {/* ── Body: stage (or editor) + side rail ───────────────────────────── */}
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-3 p-3 sm:p-4">
 
-                {showSelfVideo ? (
-                  <>
-                    {/* Says plainly that the camera is being measured, and
-                        where. Shown only while the model is actually running. */}
-                    {cameraAnalysis === "running" && (
-                      <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-10 inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-surface)] px-2.5 py-1 text-xs text-slate-200">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                        On-device feedback
-                      </div>
-                    )}
-                    {/* Readability for the name over an arbitrary camera image. */}
-                    <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/85 to-transparent pointer-events-none" />
-                    <div className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 flex items-center gap-2 z-10">
-                      <span className="text-white text-sm sm:text-base font-medium drop-shadow">
-                        {participant.name}
-                      </span>
-                      {!isAudioOn && (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/90">
-                          <MicOff className="w-3 h-3 text-white" />
-                        </span>
-                      )}
-                    </div>
-                  </>
-                ) : (
-                <div className="text-center">
-                  <VideoAvatar
-                    initials={participant.avatar.initials}
-                    gradient={participant.avatar.gradient}
-                    isSpeaking={isCurrentSpeaker}
-                  />
-                  <h3 className={`text-white font-medium text-sm sm:text-base md:text-lg mb-0.5 sm:mb-1 ${isCurrentSpeaker ? "text-blue-300" : ""}`}>
-                    {participant.name}
-                  </h3>
-                  <p className="text-slate-400 text-xs sm:text-sm mb-1.5 sm:mb-2">{participant.role}</p>
-                  {/* Only "Speaking" is shown; Available, Listening and Ready
-                      described nothing real. The fixed height keeps the tile
-                      from jumping as the speaker changes. */}
-                  <div className="h-6 sm:h-7 flex items-center justify-center">
-                    {isCurrentSpeaker && (
-                      <div className="inline-flex items-center gap-1.5 px-2 sm:px-3 py-0.5 sm:py-1 rounded-full text-xs text-blue-300 bg-blue-500/10 border border-blue-500/20">
-                        <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
-                        <span>Speaking</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="mt-1.5 sm:mt-2 text-xs text-slate-500">{participant.experience}</div>
-                  {isSelf && callStatus === CallStatus.ACTIVE && !isVideoOn && (
-                    <div className="mt-2 inline-flex items-center gap-1.5 text-xs text-slate-400">
-                      <VideoOff className="w-3.5 h-3.5" /> Camera off
-                    </div>
-                  )}
-                </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        {/* Stage */}
+        <section className={`relative flex-1 min-h-0 min-w-0 rounded-2xl overflow-hidden ring-1 ring-inset ring-white/[0.07] bg-[radial-gradient(ellipse_at_50%_35%,rgba(110,121,214,0.14),transparent_65%)] bg-[var(--bg-surface)] ${
+          codeOpen && isCodeRound ? "hidden" : "flex"
+        } flex-col items-center justify-center px-5 py-8`}>
+          <div ref={stageGlowRef} className="relative" style={{ ["--vl" as string]: 0 }}>
+            {/* Glow that follows the interviewer's real voice level */}
+            <div
+              aria-hidden
+              className="absolute -inset-6 rounded-full bg-gradient-to-br from-[#6e79d6] to-[#a78bfa] blur-2xl transition-[opacity,transform] duration-150"
+              style={{
+                opacity: speakingPersonId ? "calc(0.25 + var(--vl) * 0.55)" : 0.12,
+                transform: speakingPersonId ? "scale(calc(1 + var(--vl) * 0.18))" : "scale(1)",
+              }}
+            />
+            <Portrait persona={stage} size="stage" speaking={!!speakingPersonId} />
+          </div>
+          <h2 className="mt-6 text-white text-lg sm:text-xl font-semibold">{stage.name}</h2>
+          <p className="text-slate-400 text-[13px] mt-0.5">{stage.role}</p>
+          <div className="h-7 mt-2 flex items-center">
+            {speakingPersonId ? (
+              <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[12px] text-blue-200 bg-blue-500/10 ring-1 ring-inset ring-blue-400/25">
+                <VoiceBars /> Speaking
+              </span>
+            ) : isActive ? (
+              <span className="text-[12px] text-slate-500">Your turn when they finish</span>
+            ) : null}
+          </div>
+
+          {/* Captions: the interviewer's latest line */}
+          {lastAssistantLine && (
+            <p className="mt-6 max-w-2xl text-center text-[15px] sm:text-[17px] leading-relaxed text-slate-200 line-clamp-3">
+              &ldquo;{lastAssistantLine}&rdquo;
+            </p>
+          )}
+          {!isActive && !lastAssistantLine && (
+            <p className="mt-6 text-[13px] text-slate-500">
+              {callStatus === CallStatus.FINISHED ? "Interview complete." : "Connecting you to the panel…"}
+            </p>
+          )}
+        </section>
+
+        {/* Code editor takes the stage in technical rounds */}
         {codeOpen && isCodeRound && (
-          <div className="flex w-full min-h-0 p-3 sm:p-4 md:p-6 lg:w-1/2 lg:pl-0">
+          <div className="flex-1 min-h-0 min-w-0 flex">
             <CodePanel
               code={code}
               language={codeLanguage}
@@ -1411,7 +1388,7 @@ const FullScreenInterviewPanel = ({
               onLanguageChange={setCodeLanguage}
               onShare={() => shareCode(true)}
               onClose={() => setCodeOpen(false)}
-              canShare={callStatus === CallStatus.ACTIVE}
+              canShare={isActive}
               status={shareStatus}
               lastSharedAt={lastSharedAt}
               autoShare={autoShare}
@@ -1419,179 +1396,174 @@ const FullScreenInterviewPanel = ({
             />
           </div>
         )}
-        </div>
 
-        {/* Control Panel */}
-        <div className="bg-[var(--bg-surface)] backdrop-blur-xl border-t border-[var(--border)] px-3 sm:px-4 md:px-6 py-3 sm:py-4 flex-shrink-0">
-          <div className="flex flex-col gap-3 sm:gap-4">
-            {/* Status row */}
-            <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 md:gap-4 text-xs sm:text-sm">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <div className={`w-2 h-2 sm:w-3 sm:h-3 rounded-full ${
-                  callStatus === CallStatus.ACTIVE      ? "bg-emerald-500 animate-pulse"
-                    : callStatus === CallStatus.CONNECTING  ? "bg-amber-500 animate-pulse"
-                    : isGeneratingFeedback                  ? "bg-blue-500 animate-pulse"
-                    : "bg-slate-600"
-                }`}></div>
-                <span className="text-white font-medium">
-                  {isGeneratingFeedback
-                    ? "Finishing"
-                    : callStatus === CallStatus.ACTIVE      ? "Active"
-                    : callStatus === CallStatus.CONNECTING  ? "Connecting"
-                    : callStatus === CallStatus.FINISHED    ? "Completed"
-                    : !autoStartAttempted                   ? "Connecting"
-                    : "Ready"}
-                </span>
-              </div>
-              <div className="text-slate-400">
-                Q {callStatus === CallStatus.ACTIVE ? currentQuestionIndex : 1}/{totalQuestions}
-              </div>
-              {currentSpeaker && (
-                <div className="flex items-center gap-1.5 sm:gap-2 bg-blue-500/20 border border-blue-500/30 px-2 sm:px-3 py-1 rounded-full">
-                  <div className="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-blue-400 rounded-full animate-pulse"></div>
-                  <span className="text-blue-300 text-xs sm:text-sm truncate max-w-[150px] sm:max-w-none">
-                    {currentSpeaker.name} speaking
-                  </span>
-                </div>
-              )}
-
-              {/* A muted mic produces an empty transcript and a wasted session,
-                  so it is stated plainly rather than left to the icon colour.
-                  The interviewer also says it aloud after a grace period. */}
-              {callStatus === CallStatus.ACTIVE && !isAudioOn && (
-                <div className="flex items-center gap-1.5 sm:gap-2 bg-red-500/15 border border-red-500/30 px-2 sm:px-3 py-1 rounded-full">
-                  <MicOff className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-red-400 flex-shrink-0" />
-                  <span className="text-red-300 text-xs sm:text-sm">
-                    You&apos;re muted <span className="hidden sm:inline text-red-400/70">- nobody can hear you</span>
-                  </span>
-                </div>
-              )}
-
-              {/* Not an error: the interview carries on audio-only. Said once,
-                  quietly, so the candidate does not expect camera feedback. */}
-              {callStatus === CallStatus.ACTIVE && cameraAnalysis === "unavailable" && (
-                <div className="flex items-center gap-1.5 sm:gap-2 bg-slate-500/10 border border-slate-500/20 px-2 sm:px-3 py-1 rounded-full">
-                  <VideoOff className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 flex-shrink-0" />
-                  <span className="text-slate-300 text-xs sm:text-sm">Camera feedback unavailable</span>
-                </div>
-              )}
-
-              {callStatus === CallStatus.ACTIVE && !isSpeakerOn && (
-                <div className="flex items-center gap-1.5 sm:gap-2 bg-amber-500/15 border border-amber-500/30 px-2 sm:px-3 py-1 rounded-full">
-                  <VolumeX className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-400 flex-shrink-0" />
-                  <span className="text-amber-300 text-xs sm:text-sm">Speaker off</span>
-                </div>
-              )}
-            </div>
-
-            {/* Controls */}
-            <div className="flex items-center justify-center gap-2 sm:gap-3">
-              {callStatus === CallStatus.INACTIVE && autoStartAttempted ? (
-                <button
-                  onClick={handleManualStart}
-                  className="px-4 sm:px-6 py-2 sm:py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium text-xs sm:text-sm transition-colors"
-                >
-                  Start Interview
-                </button>
-              ) : (callStatus === CallStatus.INACTIVE && !autoStartAttempted) || callStatus === CallStatus.CONNECTING ? (
-                <div className="px-4 sm:px-6 py-2 sm:py-2.5 bg-[var(--accent)] text-white rounded-lg font-medium flex items-center gap-2 text-xs sm:text-sm">
-                  <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin" /><span>Connecting</span>
-                </div>
-              ) : callStatus === CallStatus.ACTIVE && !isGeneratingFeedback ? (
-                <>
-                  <button
-                    onClick={() => setIsAudioOn(!isAudioOn)}
-                    aria-label={isAudioOn ? "Mute microphone" : "Unmute microphone"}
-                    className={`p-2 sm:p-2.5 md:p-3 rounded-full transition-colors ${isAudioOn ? 'bg-[var(--bg-raised)] hover:bg-white/[0.1] text-white' : 'bg-red-600 hover:bg-red-700 text-white'}`}
-                  >
-                    {isAudioOn ? <Mic className="w-4 h-4 sm:w-5 sm:h-5" /> : <MicOff className="w-4 h-4 sm:w-5 sm:h-5" />}
-                  </button>
-                  <button
-                    onClick={() => setIsVideoOn(!isVideoOn)}
-                    aria-label={isVideoOn ? "Turn off camera" : "Turn on camera"}
-                    className={`p-2 sm:p-2.5 md:p-3 rounded-full transition-colors ${isVideoOn ? 'bg-[var(--bg-raised)] hover:bg-white/[0.1] text-white' : 'bg-red-600 hover:bg-red-700 text-white'}`}
-                  >
-                    {isVideoOn ? <Video className="w-4 h-4 sm:w-5 sm:h-5" /> : <VideoOff className="w-4 h-4 sm:w-5 sm:h-5" />}
-                  </button>
-                  <button
-                    onClick={handleDisconnect}
-                    aria-label="End interview"
-                    className="p-2 sm:p-2.5 md:p-3 rounded-full bg-red-600 hover:bg-red-700 text-white transition-colors"
-                  >
-                    <PhoneOff className="w-4 h-4 sm:w-5 sm:h-5" />
-                  </button>
-                  <button
-                    onClick={() => setIsSpeakerOn(!isSpeakerOn)}
-                    aria-label={isSpeakerOn ? "Mute speaker" : "Unmute speaker"}
-                    className={`p-2 sm:p-2.5 md:p-3 rounded-full transition-colors ${isSpeakerOn ? 'bg-[var(--bg-raised)] hover:bg-white/[0.1] text-white' : 'bg-red-600 hover:bg-red-700 text-white'}`}
-                  >
-                    {isSpeakerOn ? <Volume2 className="w-4 h-4 sm:w-5 sm:h-5" /> : <VolumeX className="w-4 h-4 sm:w-5 sm:h-5" />}
-                  </button>
-                  {isCodeRound && (
-                    <button
-                      onClick={() => setCodeOpen(!codeOpen)}
-                      aria-label={codeOpen ? "Hide code editor" : "Open code editor"}
-                      aria-pressed={codeOpen}
-                      className={`inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 sm:py-2.5 md:py-3 rounded-full text-xs sm:text-sm font-medium transition-colors ${
-                        codeOpen
-                          ? "bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white"
-                          : "bg-slate-800 hover:bg-slate-700 text-white"
-                      }`}
-                    >
-                      <Code2 className="w-4 h-4 sm:w-5 sm:h-5" />
-                      <span>Code</span>
-                    </button>
-                  )}
-                </>
-              ) : isGeneratingFeedback ? (
-                <div className="px-4 sm:px-6 py-2 sm:py-2.5 bg-[var(--accent)] text-white rounded-lg font-medium flex items-center gap-2 text-xs sm:text-sm">
-                  <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" /><span>Finishing</span>
-                </div>
-              ) : null}
-            </div>
-
-            {/* No "Preparing Interview" or "Finalizing Interview" banner.
-                Both narrated a state the status row and the button spinner
-                already carry, and a fake progress bar that moved on a timer
-                rather than on anything real. Errors below still speak up,
-                because those are the states the candidate can act on. */}
-
-            {/* Feedback save failed - never silently redirect away from a completed interview */}
-            {feedbackError && (
-              <div className="bg-red-500/10 backdrop-blur-xl rounded-xl p-3 sm:p-4 border border-red-500/30">
-                <div className="flex items-start gap-2 sm:gap-3">
-                  <AlertCircle className="w-4 h-4 sm:w-5 sm:h-5 text-red-400 flex-shrink-0 mt-0.5" />
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-red-300 font-medium text-xs sm:text-sm">Couldn&apos;t save feedback</h4>
-                    <p className="text-red-400/70 text-xs">{feedbackError}</p>
-                    <div className="flex gap-2 mt-2 sm:mt-3">
-                      <button onClick={handleRetryFeedback}
-                        className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 text-xs font-medium transition-colors">
-                        Try again
-                      </button>
-                      <button onClick={() => router.push("/")}
-                        className="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-slate-300 text-xs font-medium transition-colors">
-                        Go home
-                      </button>
-                    </div>
-                  </div>
-                </div>
+        {/* Side rail. A strip under the stage on small screens. */}
+        <aside className="flex-shrink-0 lg:w-[340px] flex flex-row lg:flex-col gap-3 min-h-0">
+          {/* Self view */}
+          <div className="relative w-36 sm:w-48 lg:w-full aspect-video flex-shrink-0 rounded-xl overflow-hidden ring-1 ring-inset ring-white/[0.08] bg-[var(--bg-surface)]">
+            {isActive && (
+              <video
+                ref={selfViewRef}
+                autoPlay playsInline muted
+                className={`absolute inset-0 w-full h-full object-cover scale-x-[-1] transition-opacity duration-300 ${
+                  isVideoOn ? "opacity-100" : "opacity-0 pointer-events-none"
+                }`}
+              />
+            )}
+            {!(isActive && isVideoOn) && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5">
+                <Portrait persona={self} size="small" />
+                {isActive && !isVideoOn && <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-slate-500"><VideoOff className="w-3 h-3" /> Camera off</span>}
               </div>
             )}
-
-            {/* Live Transcript */}
-            <div className="bg-white/[0.042] backdrop-blur-xl rounded-xl p-3 sm:p-4 border border-[var(--border)]">
-              <div className="flex items-center gap-1.5 sm:gap-2 mb-1.5 sm:mb-2">
-                <div className="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-[var(--accent)] rounded-full animate-pulse"></div>
-                <span className="text-xs sm:text-sm text-slate-400 font-medium">Live Transcript</span>
-              </div>
-              <p className="text-white text-xs sm:text-sm line-clamp-2">
-                {lastMessage || "Interview session ready…"}
-              </p>
+            {isActive && cameraAnalysis === "running" && (
+              <span className="absolute top-2 left-2 inline-flex items-center gap-1.5 rounded-full bg-black/55 backdrop-blur px-2 py-0.5 text-[10.5px] text-slate-200">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> On-device feedback
+              </span>
+            )}
+            <div className="absolute bottom-0 inset-x-0 px-2.5 py-1.5 bg-gradient-to-t from-black/75 to-transparent flex items-center gap-1.5">
+              <span className="text-[12px] text-white font-medium truncate">You</span>
+              {!isAudioOn && <span className="inline-flex items-center px-1 py-0.5 rounded bg-rose-500/90"><MicOff className="w-3 h-3 text-white" /></span>}
             </div>
           </div>
-        </div>
+
+          {/* Panel */}
+          <div className="flex-1 lg:flex-none min-w-0 rounded-xl ring-1 ring-inset ring-white/[0.07] bg-[var(--bg-surface)] p-2 sm:p-3">
+            <p className="hidden lg:block px-1 pb-2 text-[11px] font-medium uppercase tracking-wider text-slate-500">Panel</p>
+            <ul className="flex lg:flex-col gap-1 h-full lg:h-auto items-center lg:items-stretch">
+              {panelists.map(p => {
+                const talking = speakingPersonId === p.id;
+                return (
+                  <li key={p.id} className={`flex items-center gap-2.5 rounded-lg px-1.5 lg:px-2 py-1.5 min-w-0 transition-colors ${talking ? "bg-blue-500/10" : ""}`}>
+                    <Portrait persona={p} size="mini" speaking={talking} />
+                    <div className="hidden sm:block min-w-0 flex-1">
+                      <p className={`text-[13px] truncate ${talking ? "text-white" : "text-slate-200"}`}>{p.name}</p>
+                      <p className="text-[11.5px] text-slate-500 truncate">{p.role}</p>
+                    </div>
+                    {talking && <span className="hidden lg:inline-flex"><VoiceBars /></span>}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          {/* Transcript (large screens) */}
+          <div className="hidden lg:flex flex-col flex-1 min-h-0 rounded-xl ring-1 ring-inset ring-white/[0.07] bg-[var(--bg-surface)]">
+            <p className="px-4 pt-3 pb-2 text-[11px] font-medium uppercase tracking-wider text-slate-500">Transcript</p>
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-3 space-y-2.5">
+              {messages.length === 0 ? (
+                <p className="text-[12.5px] text-slate-500">What you and the panel say appears here.</p>
+              ) : messages.filter(m => m.role !== "system").map((m, i) => (
+                <div key={i} className="text-[12.5px] leading-relaxed">
+                  <span className={`font-medium ${m.role === "user" ? "text-[#a5adf0]" : "text-slate-300"}`}>{nameOf(m.role)}</span>
+                  <span className="text-slate-400"> {m.content}</span>
+                </div>
+              ))}
+              <div ref={transcriptEnd} />
+            </div>
+          </div>
+        </aside>
       </div>
+
+      {/* ── Dock ──────────────────────────────────────────────────────────── */}
+      <footer className="flex-shrink-0 px-3 sm:px-4 pb-3 sm:pb-4 flex flex-col items-center gap-2.5">
+        {/* States the candidate must act on, stated plainly */}
+        {(isActive && (!isAudioOn || !isSpeakerOn || cameraAnalysis === "unavailable")) && (
+          <div className="flex flex-wrap items-center justify-center gap-2 text-[12px]">
+            {!isAudioOn && (
+              <span className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-rose-200 bg-rose-500/15 ring-1 ring-inset ring-rose-400/30">
+                <MicOff className="w-3.5 h-3.5" /> You&apos;re muted. Nobody can hear you.
+              </span>
+            )}
+            {!isSpeakerOn && (
+              <span className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-amber-200 bg-amber-500/15 ring-1 ring-inset ring-amber-400/30">
+                <VolumeX className="w-3.5 h-3.5" /> Speaker off
+              </span>
+            )}
+            {cameraAnalysis === "unavailable" && (
+              <span className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-slate-300 bg-white/[0.04] ring-1 ring-inset ring-white/10">
+                <VideoOff className="w-3.5 h-3.5" /> Camera feedback unavailable
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Feedback save failed - never silently redirect away from a completed interview */}
+        {feedbackError && (
+          <div className="w-full max-w-xl bg-red-500/10 rounded-xl p-3 sm:p-4 ring-1 ring-inset ring-red-500/30">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0">
+                <h4 className="text-red-300 font-medium text-sm">Couldn&apos;t save feedback</h4>
+                <p className="text-red-400/70 text-xs">{feedbackError}</p>
+                <div className="flex gap-2 mt-3">
+                  <button onClick={handleRetryFeedback}
+                    className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 text-xs font-medium transition-colors">
+                    Try again
+                  </button>
+                  <button onClick={() => router.push("/")}
+                    className="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-slate-300 text-xs font-medium transition-colors">
+                    Go home
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center gap-1.5 sm:gap-2 p-1.5 rounded-full bg-[var(--bg-surface)]/90 backdrop-blur-xl ring-1 ring-inset ring-white/[0.08] shadow-[0_12px_40px_-12px_rgba(0,0,0,0.6)]">
+          {callStatus === CallStatus.INACTIVE && autoStartAttempted ? (
+            <button
+              onClick={handleManualStart}
+              className="h-11 px-6 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-sm transition-colors"
+            >
+              Start interview
+            </button>
+          ) : (callStatus === CallStatus.INACTIVE && !autoStartAttempted) || callStatus === CallStatus.CONNECTING ? (
+            <span className="h-11 px-6 rounded-full text-white font-medium text-sm inline-flex items-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin" /> Connecting
+            </span>
+          ) : isActive && !isGeneratingFeedback ? (
+            <>
+              <button onClick={() => setIsAudioOn(!isAudioOn)} aria-label={isAudioOn ? "Mute microphone" : "Unmute microphone"} title={isAudioOn ? "Mute" : "Unmute"} className={dockButton(isAudioOn)}>
+                {isAudioOn ? <Mic className="w-[18px] h-[18px]" /> : <MicOff className="w-[18px] h-[18px]" />}
+              </button>
+              <button onClick={() => setIsVideoOn(!isVideoOn)} aria-label={isVideoOn ? "Turn off camera" : "Turn on camera"} title={isVideoOn ? "Camera off" : "Camera on"} className={dockButton(isVideoOn)}>
+                {isVideoOn ? <Video className="w-[18px] h-[18px]" /> : <VideoOff className="w-[18px] h-[18px]" />}
+              </button>
+              <button onClick={() => setIsSpeakerOn(!isSpeakerOn)} aria-label={isSpeakerOn ? "Mute speaker" : "Unmute speaker"} title={isSpeakerOn ? "Mute speaker" : "Unmute speaker"} className={dockButton(isSpeakerOn)}>
+                {isSpeakerOn ? <Volume2 className="w-[18px] h-[18px]" /> : <VolumeX className="w-[18px] h-[18px]" />}
+              </button>
+              {isCodeRound && (
+                <button
+                  onClick={() => setCodeOpen(!codeOpen)}
+                  aria-label={codeOpen ? "Hide code editor" : "Open code editor"}
+                  aria-pressed={codeOpen}
+                  className={`h-11 px-4 rounded-full inline-flex items-center gap-2 text-sm font-medium transition-colors ${
+                    codeOpen ? "bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white" : "text-white bg-white/[0.06] hover:bg-white/[0.12]"
+                  }`}
+                >
+                  <Code2 className="w-[18px] h-[18px]" /><span className="hidden sm:inline">Code</span>
+                </button>
+              )}
+              <span className="w-px h-6 bg-white/10 mx-0.5" aria-hidden />
+              <button
+                onClick={handleDisconnect}
+                aria-label="End interview"
+                className="h-11 px-4 sm:px-5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-sm font-medium inline-flex items-center gap-2 transition-colors"
+              >
+                <PhoneOff className="w-[18px] h-[18px]" /><span className="hidden sm:inline">End interview</span>
+              </button>
+            </>
+          ) : isGeneratingFeedback ? (
+            <span className="h-11 px-6 rounded-full text-white font-medium text-sm inline-flex items-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin" /> Preparing your feedback
+            </span>
+          ) : (
+            <span className="h-11 px-6 rounded-full text-slate-300 text-sm inline-flex items-center">Interview complete</span>
+          )}
+        </div>
+      </footer>
     </div>
   );
 };

@@ -756,3 +756,9 @@ select option { background-color: var(--bg-raised); color: var(--text-1); }
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { .prc-tip { animation: none !important; } }
+
+/* Speaking indicator bars on the interview panel. */
+@keyframes voicebar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}

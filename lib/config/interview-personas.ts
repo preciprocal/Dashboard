@@ -37,8 +37,16 @@
 
 export interface Persona {
   name: string;
-  /** Shown on the avatar tile when the video is not playing. */
+  /** Shown on the avatar when there is no portrait. */
   initials: string;
+  /**
+   * Optional portrait under public/, e.g. "/interviewers/priya-menon.webp".
+   * Square, at least 512px. It must match the persona: the name, and the
+   * gender of the voice that speaks it (hr female, lead male). Unset shows
+   * initials. AI-generated faces of people who do not exist are fine; a real
+   * person's photo needs their permission.
+   */
+  portrait?: string;
 }
 
 export interface InterviewPanel {
