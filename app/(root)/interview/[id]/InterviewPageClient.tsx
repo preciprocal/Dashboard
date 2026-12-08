@@ -259,6 +259,35 @@ const InterviewDetailsClient = ({
     speakerObserver.current = muteRemoteAudio(!next);
   };
 
+  // ── Is the camera actually sending a picture? ──────────────────────────────
+  // A laptop's camera privacy key or shutter keeps the stream live and feeds
+  // black frames, so getUserMedia succeeds and the tile used to read "Ready"
+  // over a black preview. Sample the preview at 32x18 every 700 ms: a dark,
+  // flat frame for three samples in a row (or a muted or ended track) is "no
+  // picture"; the first real frame clears it.
+  const [cameraBlank, setCameraBlank] = useState(false);
+  useEffect(() => {
+    if (currentView !== "waiting" || !isVideoOn || deviceStatus.camera !== "ready") { setCameraBlank(false); return; }
+    const canvas = document.createElement("canvas");
+    canvas.width = 32; canvas.height = 18;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    let darkRuns = 0;
+    const timer = setInterval(() => {
+      const v = videoRef.current;
+      const track = streamRef.current?.getVideoTracks()[0];
+      if (track && (track.muted || track.readyState === "ended")) { setCameraBlank(true); return; }
+      if (!v || !ctx || v.readyState < 2 || !v.videoWidth) { if (++darkRuns >= 6) setCameraBlank(true); return; }
+      ctx.drawImage(v, 0, 0, 32, 18);
+      const px = ctx.getImageData(0, 0, 32, 18).data;
+      let sum = 0, sq = 0; const n = px.length / 4;
+      for (let i = 0; i < px.length; i += 4) { const l = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; sum += l; sq += l * l; }
+      const mean = sum / n, sd = Math.sqrt(Math.max(0, sq / n - mean * mean));
+      if (mean < 40 && sd < 4) { if (++darkRuns >= 3) setCameraBlank(true); }
+      else { darkRuns = 0; setCameraBlank(false); }
+    }, 700);
+    return () => clearInterval(timer);
+  }, [currentView, isVideoOn, deviceStatus.camera]);
+
   // Released on unmount so a muted-speaker observer does not outlive the page.
   useEffect(() => () => { speakerObserver.current?.disconnect(); }, []);
 
@@ -418,7 +447,7 @@ const InterviewDetailsClient = ({
         initialSpeakerOn={isSpeakerOn}
         // Only when it could actually run: opted in, with a working camera
         // that is switched on.
-        cameraFeedback={cameraFeedback && isVideoOn && deviceStatus.camera === "ready"}
+        cameraFeedback={cameraFeedback && isVideoOn && deviceStatus.camera === "ready" && !cameraBlank}
         onExit={handleExitInterview}
       />
     );
@@ -508,6 +537,20 @@ const InterviewDetailsClient = ({
               </div>
             )}
 
+            {isVideoOn && deviceStatus.camera === "ready" && cameraBlank && (
+              <div className="absolute inset-0 flex items-center justify-center bg-[var(--bg)]">
+                <div className="text-center px-4">
+                  <div className="w-14 h-14 rounded-full bg-amber-400/10 ring-1 ring-inset ring-amber-400/25 flex items-center justify-center mx-auto mb-3">
+                    <VideoOff className="w-6 h-6 text-amber-300" />
+                  </div>
+                  <p className="text-[13.5px] text-white font-medium">Your camera is not sending a picture</p>
+                  <p className="mt-1.5 text-[12px] text-[var(--text-3)] max-w-sm mx-auto leading-relaxed">
+                    Check your laptop&apos;s camera key or privacy shutter, and close other apps using the camera. You can still join audio-only.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Controls */}
             <div className="absolute bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 flex gap-1.5 p-1.5 rounded-full bg-black/55 backdrop-blur-md ring-1 ring-inset ring-white/[0.1]">
               {[
@@ -534,7 +577,7 @@ const InterviewDetailsClient = ({
               { key: "microphone", label: "Mic",     status: deviceStatus.microphone, enabled: isAudioOn },
               { key: "speaker",    label: "Speaker", status: deviceStatus.speaker,    enabled: isSpeakerOn },
             ] as const).map(device => {
-              const tile = deviceTileState(device.key, device.status, device.enabled);
+              const tile = deviceTileState(device.key, device.status, device.enabled, device.key === "camera" && cameraBlank);
               const tone = DEVICE_TONE_CLASSES[tile.tone];
               return (
                 <div key={device.key} className="rounded-xl px-3 py-2.5 ring-1 ring-inset ring-white/[0.07] bg-white/[0.02] min-w-0">
@@ -552,10 +595,11 @@ const InterviewDetailsClient = ({
           <CameraFeedbackToggle
             checked={cameraFeedback}
             onChange={setCameraFeedback}
-            available={deviceStatus.camera === "ready" && isVideoOn}
+            available={deviceStatus.camera === "ready" && isVideoOn && !cameraBlank}
             unavailableReason={
               deviceStatus.camera === "checking" ? undefined
                 : deviceStatus.camera !== "ready" ? "Needs a working camera. You can still take the interview audio-only."
+                : cameraBlank ? "Your camera is not sending a picture yet."
                 : "Turn your camera on to use this."
             }
           />

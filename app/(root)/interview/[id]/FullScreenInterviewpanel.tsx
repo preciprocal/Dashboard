@@ -263,6 +263,8 @@ const FullScreenInterviewPanel = ({
   const cameraNudgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const callStartTime    = useRef<Date | null>(null);
+  /** True between call-start and call-end of the current call. */
+  const callLive         = useRef(false);
   // Tracks which phase of a mixed interview we are in (1 = behavioral/HR, 2 = technical/Lead)
   const mixedPhase       = useRef<1 | 2>(1);
   // Accumulates messages across both mixed phases so the final transcript is complete
@@ -627,6 +629,7 @@ const FullScreenInterviewPanel = ({
       setCallStatus(CallStatus.ACTIVE);
       setCurrentQuestionIndex(1);
       callStartTime.current = new Date();
+      callLive.current = true;
 
       // Technical rounds have the editor, so the interviewer is told how to
       // treat shared code. The same text is in the saved assistant's prompt
@@ -667,6 +670,7 @@ const FullScreenInterviewPanel = ({
       }
     };
     const onCallEnd = () => {
+      callLive.current = false;
       setCallStatus(CallStatus.FINISHED);
       setSpeakingPersonId(null);
       if (wrapUpTimer.current) {
@@ -678,8 +682,23 @@ const FullScreenInterviewPanel = ({
       pendingWrapUp.current = null;
     };
 
+    // Before call-start, an error means the call never connected: say so and
+    // go back to the start screen rather than sitting on "Connecting". Once
+    // live, the SDK follows an error with call-end, which saves feedback as
+    // usual, so only the message is added here.
+    const onError = (e: unknown) => {
+      console.error("Interview call error:", e);
+      if (callLive.current) {
+        toast.error("The call connection dropped. Saving what you completed.");
+        return;
+      }
+      toast.error("Couldn't connect the interview call. Check your internet connection and try again.");
+      setCallStatus(CallStatus.INACTIVE);
+    };
+
     vapi.on("call-start",  onCallStart);
     vapi.on("call-end",    onCallEnd);
+    vapi.on("error",       onError);
     vapi.on("message",     handleMessage);
     vapi.on("speech-start",handleSpeechStart);
     vapi.on("speech-end",  handleSpeechEnd);
@@ -687,6 +706,7 @@ const FullScreenInterviewPanel = ({
     return () => {
       vapi.off("call-start",  onCallStart);
       vapi.off("call-end",    onCallEnd);
+      vapi.off("error",       onError);
       vapi.off("message",     handleMessage);
       vapi.off("speech-start",handleSpeechStart);
       vapi.off("speech-end",  handleSpeechEnd);
@@ -1161,18 +1181,6 @@ const FullScreenInterviewPanel = ({
     }
   };
 
-  const getStatusInfo = (status: string, isSpeaking?: boolean) => {
-    if (isSpeaking) return { color: "text-blue-400", text: "Speaking" };
-    const statusMap = {
-      available:  { color: "text-emerald-400", text: "Available" },
-      presenting: { color: "text-blue-400",    text: "Presenting" },
-      attentive:  { color: "text-purple-400",  text: "Listening"  },
-      engaged:    { color: "text-emerald-400", text: "Engaged"    },
-      ready:      { color: "text-slate-400",   text: "Ready"      },
-      default:    { color: "text-slate-400",   text: "Connected"  },
-    };
-    return statusMap[status as keyof typeof statusMap] || statusMap.default;
-  };
 
   const currentSpeaker = interviewPanel.find(p => p.id === speakingPersonId);
 
@@ -1306,7 +1314,6 @@ const FullScreenInterviewPanel = ({
           codeOpen && isCodeRound ? "hidden lg:grid" : "grid"
         }`}>
           {interviewPanel.map((participant) => {
-            const statusInfo      = getStatusInfo(participant.status, participant.isSpeaking);
             const isCurrentSpeaker = speakingPersonId === participant.id;
             const isSelf           = (participant as { isCurrentUser?: boolean }).isCurrentUser === true;
             // The camera belongs in the candidate's own cell, not in a
@@ -1372,13 +1379,16 @@ const FullScreenInterviewPanel = ({
                     {participant.name}
                   </h3>
                   <p className="text-slate-400 text-xs sm:text-sm mb-1.5 sm:mb-2">{participant.role}</p>
-                  <div className={`inline-flex items-center gap-1 px-2 sm:px-3 py-0.5 sm:py-1 rounded-full text-xs ${
-                    statusInfo.color.includes("emerald") ? "text-emerald-400 bg-emerald-500/10 border border-emerald-500/20"
-                      : statusInfo.color.includes("blue")   ? "text-blue-400 bg-blue-500/10 border border-blue-500/20"
-                      : statusInfo.color.includes("purple") ? "text-purple-400 bg-purple-500/10 border border-purple-500/20"
-                      : "text-slate-400 bg-slate-500/10 border border-slate-500/20"
-                  }`}>
-                    <span>{statusInfo.text}</span>
+                  {/* Only "Speaking" is shown; Available, Listening and Ready
+                      described nothing real. The fixed height keeps the tile
+                      from jumping as the speaker changes. */}
+                  <div className="h-6 sm:h-7 flex items-center justify-center">
+                    {isCurrentSpeaker && (
+                      <div className="inline-flex items-center gap-1.5 px-2 sm:px-3 py-0.5 sm:py-1 rounded-full text-xs text-blue-300 bg-blue-500/10 border border-blue-500/20">
+                        <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
+                        <span>Speaking</span>
+                      </div>
+                    )}
                   </div>
                   <div className="mt-1.5 sm:mt-2 text-xs text-slate-500">{participant.experience}</div>
                   {isSelf && callStatus === CallStatus.ACTIVE && !isVideoOn && (
@@ -1387,15 +1397,6 @@ const FullScreenInterviewPanel = ({
                     </div>
                   )}
                 </div>
-                )}
-                {(participant as { isCurrentUser?: boolean }).isCurrentUser && (
-                  <div className="absolute -bottom-1 -right-1 w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 rounded-full border-2 border-slate-950 flex items-center justify-center bg-[var(--bg-surface)]">
-                    <div className={`w-3 h-3 sm:w-4 sm:h-4 rounded-full ${
-                      callStatus === CallStatus.ACTIVE      ? "bg-emerald-500 animate-pulse"
-                        : callStatus === CallStatus.CONNECTING ? "bg-amber-500 animate-pulse"
-                        : "bg-slate-600"
-                    }`}></div>
-                  </div>
                 )}
               </div>
             );

@@ -43,10 +43,17 @@ export function deviceTileState(
   key: DeviceKey,
   permission: DevicePermission,
   enabled: boolean,
+  /**
+   * Camera only: allowed and switched on, but sending no picture. A laptop's
+   * camera privacy key or shutter leaves the stream live with black frames,
+   * so permission alone read "Ready" over a black preview.
+   */
+  noPicture = false,
 ): DeviceTileState {
   if (permission === "checking") return { text: "Checking",    icon: "spinner", tone: "neutral" };
   if (permission === "denied")   return { text: "Blocked",     icon: "alert",   tone: "bad" };
   if (permission === "error")    return { text: "Unavailable", icon: "alert",   tone: "bad" };
+  if (key === "camera" && enabled && noPicture) return { text: "No picture", icon: "camera-off", tone: "warn" };
 
   if (!enabled) {
     // Warn, not bad: a choice the user made and can undo in one click, rather
