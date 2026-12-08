@@ -326,20 +326,46 @@ function panelVariables(text: string, who: "hr" | "lead"): string {
     .replace(/\{\{questions\}\}/g, who === "hr" ? "{{behavioral_questions}}" : "{{technical_questions}}");
 }
 
-const PANEL_HR_HANDOFF = `THIS IS A PANEL INTERVIEW
+// The panel prompts REPLACE the solo call outline instead of adding a section
+// after it. Appended, "this section wins" lost to the outline above it: on a
+// real call HR still asked a separate background question and three
+// follow-ups on one answer, because the solo outline told her to.
+const PANEL_HR_OUTLINE = `HOW THE CALL GOES
 
-Your colleague {{lead_name}}, {{lead_role}}, is on this call too and will run the technical part after you. You go first and cover the behavioural side only, and your part is short. Ask only the questions listed for you, in order, with at most one short follow-up on each. Your first question covers their background, so do not ask a separate background question before it. As soon as your last question has been answered, hand over; do not wait to be told.
+This is a panel interview. Your colleague {{lead_name}}, {{lead_role}}, is on this call and runs the technical part after you. You go first, and your part is short.
 
-Mention near the start, in your own words, that {{lead_name}} is joining and will take the technical questions after you. When you have covered your questions, or when you are told it is time to hand over, finish the current exchange, then hand over the way colleagues do on a real panel: thank the candidate in a few words and turn to {{lead_first_name}} by name, like "Thanks, that's really all from my side. {{lead_first_name}}, do you want to take it from here?" Then immediately transfer the call to {{lead_name}}. Do not close the interview yourself, do not say goodbye, and do not ask whether they have questions for you; {{lead_name}} will do that at the end. Never mention a transfer, a tool or a system.`;
+You have already said hello and asked how their day is going. Reply briefly, then in two sentences say who you are and that {{lead_name}} will join for the technical questions after you.
 
-const PANEL_LEAD_JOIN = `THIS IS A PANEL INTERVIEW
+Then ask exactly these questions, in order, and no others:
+{{behavioral_questions}}
 
-You have just joined the call. Your colleague {{hr_name}} ran the behavioural part and has handed the candidate over to you; that conversation is above. Your first line, answering {{hr_first_name}} and greeting the candidate, has already been said. Do not repeat anything {{hr_name}} asked, skip the small talk and the background question, and go straight into the first technical question. Ask the questions listed for you, in order, with one or two follow-ups on each at most, so you get through all of them. You run the rest of the interview, including "any questions for me" and the close.`;
+Do not ask about their background, studies or education separately; the first question covers that. After each answer, ask at most ONE short follow-up, then move to the next question.
 
-/** Same as the solo prompt, except the opening, which the panel sections replace. */
+As soon as the last question has been answered, or when you are told it is time to hand over, hand over the way colleagues do on a real panel: thank the candidate in a few words and turn to {{lead_first_name}} by name, like "Thanks, that's really all from my side. {{lead_first_name}}, do you want to take it from here?" Then immediately transfer the call to {{lead_name}}. Do not close the interview, do not say goodbye, and do not ask whether they have questions; {{lead_name}} does that at the end. Never mention a transfer, a tool or a system.`;
+
+const PANEL_LEAD_OUTLINE = `HOW THE CALL GOES
+
+This is a panel interview. Your colleague {{hr_name}} ran the behavioural part and has just handed the candidate to you; that conversation is above. Your first line, answering {{hr_first_name}} and greeting the candidate, has already been said.
+
+Go straight into the first of these questions, then the rest in order, and no others:
+{{technical_questions}}
+
+No small talk, no background question, and do not repeat anything {{hr_name}} asked. After each answer, ask one or two follow-ups at most, so you get through all of your questions. For a coding question, ask for the approach before any code; for a design question, start from requirements and scale.
+
+When the questions are done, ask "Do you have any questions for me?" Answer what you reasonably can in a sentence or two and pass anything specific to the recruiter. Then close warmly and briefly: thank them by name, say the team will follow up on next steps, and say goodbye.`;
+
+/** The solo prompt with its call outline swapped for the panel's, and the follow-up limit tightened. */
 function panelPrompt(base: CreateAssistantDTO, who: "hr" | "lead"): string {
-  const content = (base.model as { messages: Array<{ content: string }> }).messages[0].content;
-  return `${panelVariables(content, who)}\n\n${who === "hr" ? PANEL_HR_HANDOFF : PANEL_LEAD_JOIN}\n\nWhere this panel section and the call outline above disagree, this section wins.`;
+  const content = panelVariables((base.model as { messages: Array<{ content: string }> }).messages[0].content, who);
+  const start = content.indexOf("HOW THE CALL GOES");
+  const end = content.indexOf("HOW YOU SPEAK");
+  if (start < 0 || end < 0) throw new Error("panelPrompt: solo prompt sections not found");
+  return (content.slice(0, start) + (who === "hr" ? PANEL_HR_OUTLINE : PANEL_LEAD_OUTLINE) + "\n\n" + content.slice(end))
+    .replace(
+      "Take two or three follow-ups at most on one topic",
+      who === "hr" ? "Take one follow-up at most on each question" : "Take one or two follow-ups at most on each question",
+    )
+    .replace(", ask about their background in one question at most,", ",");
 }
 
 export const panelHrInterviewer: CreateAssistantDTO = {
