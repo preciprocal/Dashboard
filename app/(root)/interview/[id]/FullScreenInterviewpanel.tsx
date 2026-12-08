@@ -546,9 +546,8 @@ const FullScreenInterviewPanel = ({
         ...(isMixedHandoff
           ? {
               firstMessage:
-                `Thanks {{user}}, that was really helpful. I'm {{interviewer_name}}, ` +
-                `{{interviewer_role}} here at {{company_name}} - I'll be taking over for ` +
-                `the technical part of the conversation. Ready when you are.`,
+                `Thanks, {{user}}. I'm {{interviewer_name}}, {{interviewer_role}} here at ` +
+                `{{company_name}}, and I'll take it from here for the technical part. Ready when you are?`,
             }
           : {}),
         variableValues: {
