@@ -78,7 +78,7 @@ const PANELS: readonly InterviewPanel[] = [
   },
   {
     hr:     { name: "Kavya Reddy",      initials: "KR" },
-    lead:   { name: "Arjun Malhotra",   initials: "AM" },
+    lead:   { name: "Arjun Malhotra",   initials: "AM", portrait: "/interviewers/sanjay-pillai.webp" },
     junior: { name: "Rahul Bose",       initials: "RB" },
   },
   {
