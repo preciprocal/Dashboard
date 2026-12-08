@@ -98,6 +98,18 @@ const PANELS: readonly InterviewPanel[] = [
     lead:   { name: "Daniel Chen",      initials: "DC", portrait: "/interviewers/daniel-chen.webp" },
     junior: { name: "Kevin Zhang",      initials: "KZ" },
   },
+  {
+    accent: "us",
+    hr:     { name: "Sarah Mitchell",   initials: "SM" },
+    lead:   { name: "Michael Brooks",   initials: "MB" },
+    junior: { name: "Ryan Cooper",      initials: "RC" },
+  },
+  {
+    accent: "us",
+    hr:     { name: "Jasmine Carter",   initials: "JC" },
+    lead:   { name: "Marcus Johnson",   initials: "MJ" },
+    junior: { name: "Jordan Hayes",     initials: "JH" },
+  },
 ] as const;
 
 /**
