@@ -67,22 +67,22 @@ export interface InterviewPanel {
  */
 const PANELS: readonly InterviewPanel[] = [
   {
-    hr:     { name: "Priya Menon",      initials: "PM" },
+    hr:     { name: "Priya Menon",      initials: "PM", portrait: "/interviewers/hr-portrait.webp" },
     lead:   { name: "Rohan Sharma",     initials: "RS" },
     junior: { name: "Aditya Nair",      initials: "AN" },
   },
   {
-    hr:     { name: "Ananya Iyer",      initials: "AI" },
+    hr:     { name: "Ananya Iyer",      initials: "AI", portrait: "/interviewers/hr-portrait.webp" },
     lead:   { name: "Vikram Desai",     initials: "VD" },
     junior: { name: "Meera Joshi",      initials: "MJ" },
   },
   {
-    hr:     { name: "Kavya Reddy",      initials: "KR" },
+    hr:     { name: "Kavya Reddy",      initials: "KR", portrait: "/interviewers/hr-portrait.webp" },
     lead:   { name: "Arjun Malhotra",   initials: "AM", portrait: "/interviewers/sanjay-pillai.webp" },
     junior: { name: "Rahul Bose",       initials: "RB" },
   },
   {
-    hr:     { name: "Neha Kulkarni",    initials: "NK" },
+    hr:     { name: "Neha Kulkarni",    initials: "NK", portrait: "/interviewers/hr-portrait.webp" },
     lead:   { name: "Sanjay Pillai",    initials: "SP", portrait: "/interviewers/sanjay-pillai.webp" },
     junior: { name: "Divya Krishnan",   initials: "DK" },
   },
