@@ -9,7 +9,7 @@ import logo from "@/public/logo.png";
 import {
   Search, Menu, X, Home, Video, BookOpen, Settings, HelpCircle,
   LogOut, Crown, FileText, Shield, Calendar, Pen, ArrowLeftRight,
-  ChevronRight, NotebookPen, Sparkles, Briefcase, Zap, Chrome, Contact, CircleDollarSign, Building2,
+  ChevronRight, NotebookPen, Sparkles, Briefcase, Zap, Chrome, Contact, CircleDollarSign, Building2, Megaphone,
 } from 'lucide-react';
 import { signOut } from "@/lib/actions/auth.action";
 import { useSupabaseUser } from '@/lib/hooks/useSupabaseUser';
@@ -42,6 +42,7 @@ interface UserData {
     status?: string;
   };
   isAdmin?: boolean;
+  isCreator?: boolean;
 }
 
 interface NavItem {
@@ -709,6 +710,8 @@ function LayoutContent({ children, user }: LayoutClientProps) {
   const teamSpaces: NavItem[] = [{ id: 'templates', label: 'Templates', icon: BookOpen, href: '/templates' }];
 
   const otherItems: NavItem[] = [
+    // Approved creator affiliates only (lib/affiliates/creator.ts).
+    ...(user?.isCreator ? [{ id: 'creator', label: 'Creator', icon: Megaphone, href: '/creator' }] : []),
     { id: 'settings', label: 'Settings', icon: Settings,   href: '/settings' },
     { id: 'help',     label: 'Support',  icon: HelpCircle, href: '/help'     },
     // Admin pages 404 for everyone else anyway; this only saves an admin

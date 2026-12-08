@@ -17,6 +17,7 @@ import { computeUsagePeriod, pickAnchor } from "@/lib/usage/period";
 import { PHONE_VERIFICATION_ENABLED, REQUIRES_PHONE_CLAIM } from "@/lib/config/phone-verification";
 import { headers } from "next/headers";
 import { safeRedirect } from "@/lib/auth/destination";
+import { creatorForUser } from "@/lib/affiliates/creator";
 
 /**
  * Stamp a brand-new account as needing phone verification.
@@ -87,6 +88,8 @@ export interface User {
   updatedAt: string;
   lastLogin?: string;
   isAdmin?: boolean;
+  /** An approved creator affiliate: shows the Creator nav entry. */
+  isCreator?: boolean;
   subscription?: {
     plan: string;
     status: string;
@@ -638,12 +641,16 @@ export async function getCurrentUser(): Promise<User | null> {
     const limits   = USAGE_LIMITS[planKey];
     const ivLimit  = limits.interviews === -1 ? 999999 : limits.interviews;
 
+    // Never throws; false while the affiliate tables do not exist.
+    const isCreator = !!(await creatorForUser(supabaseUser.id, supabaseUser.email ?? null));
+
     const serializedUser: User = {
       id:        userId,
       name:      profile.name  || "",
       email:     profile.email || "",
       provider:  profile.provider || "email",
       isAdmin:   profile.is_admin === true,
+      isCreator,
       createdAt: convertTimestampToISO(profile.created_at),
       updatedAt: convertTimestampToISO(profile.updated_at),
       lastLogin: profile.last_login ? convertTimestampToISO(profile.last_login) : undefined,

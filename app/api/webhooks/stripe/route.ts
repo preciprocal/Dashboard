@@ -18,6 +18,7 @@ import {
   sendActionRequiredEmail, userForCustomer, sendDisputeAlert,
 } from "@/lib/email/billing";
 import { PACKS, type PackKey } from "@/lib/config/packs";
+import { recordInvoiceCommission, adjustCommissionForRefund, voidCommissionForDispute } from "@/lib/affiliates/commissions";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: "2025-07-30.basil",
@@ -28,9 +29,23 @@ const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET!;
 // ─── Student coupon IDs ───────────────────────────────────────────────────────
 // Add every student coupon ID you create in Stripe here.
 // Find them at: dashboard.stripe.com → Billing → Coupons
+//
+// This is an allowlist, so the creator coupon (CREATOR10, 10% off the first
+// month, see lib/affiliates/referral.ts) is never a student coupon. Never add
+// it here: that would mark every creator-code subscriber student_verified and
+// run them through recordCouponStudentPerk. isStudentCoupon also refuses any
+// coupon whose metadata says kind=creator, in case one is added by mistake.
 const STUDENT_COUPON_IDS = new Set([
   "Ll6U1Tw4", // Student - 1 month free
 ]);
+const CREATOR_COUPON_ID = "CREATOR10";
+
+function isStudentCoupon(subscription: SubscriptionWithPeriods): { student: boolean; couponId: string | null } {
+  const coupon = getFirstDiscount(subscription)?.coupon;
+  const couponId = coupon?.id ?? null;
+  if (!couponId || couponId === CREATOR_COUPON_ID || coupon?.metadata?.kind === "creator") return { student: false, couponId };
+  return { student: STUDENT_COUPON_IDS.has(couponId), couponId };
+}
 
 interface SubscriptionWithPeriods extends Stripe.Subscription {
   current_period_start: number;
@@ -50,10 +65,6 @@ function getFirstDiscount(subscription: SubscriptionWithPeriods): Stripe.Discoun
   if (typeof first === "string") return null; // not expanded
   if ("deleted" in first) return null;        // DeletedDiscount
   return first as Stripe.Discount;
-}
-
-function getAppliedCouponId(subscription: SubscriptionWithPeriods): string | null {
-  return getFirstDiscount(subscription)?.coupon?.id ?? null;
 }
 
 // userId may live on the subscription metadata (normal flow) OR on the coupon
@@ -351,8 +362,7 @@ async function handleSubscriptionCreated(subscription: SubscriptionWithPeriods) 
     const currentPeriodEnd   = safeTimestampToISO(periodOf(subscription).end);
 
     // Check if a student coupon was applied at creation time
-    const appliedCouponId = getAppliedCouponId(subscription) ?? null;
-    const studentVerified = appliedCouponId !== null && STUDENT_COUPON_IDS.has(appliedCouponId);
+    const { student: studentVerified, couponId: appliedCouponId } = isStudentCoupon(subscription);
     console.log(`🎓 studentVerified at creation: ${studentVerified} (coupon: ${appliedCouponId})`);
 
     // subscription_started_at is written HERE and only here (plus the student
@@ -445,9 +455,8 @@ async function handleSubscriptionUpdated(subscription: SubscriptionWithPeriods) 
     // Preserve existing studentVerified OR set true if a student coupon is now applied.
     // This means once verified, it's never accidentally wiped on a plan change.
     const alreadyVerified = existing.student_verified === true;
-    const appliedCouponId = getAppliedCouponId(subscription) ?? null;
-    const isStudentCoupon = appliedCouponId !== null && STUDENT_COUPON_IDS.has(appliedCouponId);
-    const studentVerified = alreadyVerified || isStudentCoupon;
+    const { student: isStudent, couponId: appliedCouponId } = isStudentCoupon(subscription);
+    const studentVerified = alreadyVerified || isStudent;
 
     console.log(
       `🎓 studentVerified: ${studentVerified}` +
@@ -476,7 +485,7 @@ async function handleSubscriptionUpdated(subscription: SubscriptionWithPeriods) 
     // Only when the coupon is newly applied on this update - alreadyVerified
     // accounts have a ledger row from whichever path granted them the perk,
     // and re-recording on every subscription.updated would churn it.
-    if (isStudentCoupon && !alreadyVerified && appliedCouponId) {
+    if (isStudent && !alreadyVerified && appliedCouponId) {
       await recordCouponStudentPerk({
         supabaseUserId,
         couponId: appliedCouponId,
@@ -618,6 +627,9 @@ async function handlePaymentSucceeded(invoice: InvoiceWithSubscription) {
     // Our own receipt, replacing Stripe's. Never throws.
     await sendReceiptEmail(supabaseUserId, invoice);
 
+    // Creator commission on a paid Pro/Premium invoice. Never throws.
+    await recordInvoiceCommission(stripe, invoice, { supabaseUserId, plan, subscriptionId });
+
     console.log(`✅ Payment succeeded | plan: ${plan} | studentVerified: ${studentVerified}`);
   } catch (error) {
     console.error("❌ Failed to update user subscription after payment:", error);
@@ -677,6 +689,9 @@ async function handleTrialWillEnd(subscription: SubscriptionWithPeriods) {
  * and the credits.
  */
 async function handleChargeRefunded(charge: Stripe.Charge) {
+  // Creator commission on this charge: voided or reduced. Never throws.
+  await adjustCommissionForRefund(charge);
+
   const piId = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
   const latest = (await stripe.refunds.list({ charge: charge.id, limit: 1 })).data[0];
   if (!latest || latest.status === "failed" || latest.status === "canceled") return;
@@ -742,6 +757,9 @@ async function handleChargeRefunded(charge: Stripe.Charge) {
  * to Stripe's dispute setting (leave the subscription past due).
  */
 async function handleDisputeCreated(dispute: Stripe.Dispute) {
+  // Creator commission on the disputed charge is voided. Never throws.
+  await voidCommissionForDispute(dispute);
+
   const chargeId = typeof dispute.charge === "string" ? dispute.charge : dispute.charge.id;
   const piId = typeof dispute.payment_intent === "string" ? dispute.payment_intent : dispute.payment_intent?.id;
   const { data: pack } = piId

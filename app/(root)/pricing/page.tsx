@@ -154,6 +154,33 @@ function CheckoutFormInner({ plan, user, billedAmount, onSuccess, onClose }: Che
   const [countryOpen, setCountryOpen] = useState(false);
   // Sent as autoPay to /api/subscription/activate.
   const [autoPay, setAutoPay]         = useAutoPayChoice();
+  // A creator code (lib/affiliates/referral.ts): 10% off the first month.
+  const [codeInput, setCodeInput]     = useState("");
+  const [promo, setPromo]             = useState<{ code: string; discountPercent: number; label: string } | null>(null);
+  const [codeError, setCodeError]     = useState<string | null>(null);
+  const [checkingCode, setCheckingCode] = useState(false);
+  const firstCharge = promo ? Math.round(billedAmount * (100 - promo.discountPercent)) / 100 : billedAmount;
+
+  const applyCode = async () => {
+    const code = codeInput.trim();
+    if (!code) return;
+    setCheckingCode(true); setCodeError(null);
+    try {
+      const res = await fetch("/api/subscription/validate-promo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.valid) throw new Error(data.error || "That code isn't valid.");
+      // Only creator codes are applied at this checkout.
+      if (data.kind !== "creator") throw new Error("That code can't be used at checkout.");
+      setPromo({ code: data.code, discountPercent: data.discountPercent, label: data.label || "Creator code" });
+    } catch (err) {
+      setPromo(null);
+      setCodeError(err instanceof Error ? err.message : "That code isn't valid.");
+    } finally { setCheckingCode(false); }
+  };
 
   const COUNTRIES = [
     { code: "US", label: "United States" }, { code: "GB", label: "United Kingdom" },
@@ -181,7 +208,7 @@ function CheckoutFormInner({ plan, user, billedAmount, onSuccess, onClose }: Che
       const res = await fetch("/api/subscription/create-subscription", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: plan.id, country }),
+        body: JSON.stringify({ plan: plan.id, country, ...(promo ? { promoCode: promo.code } : {}) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not start the subscription");
@@ -319,8 +346,20 @@ function CheckoutFormInner({ plan, user, billedAmount, onSuccess, onClose }: Che
                 <p className="text-slate-400 text-xs mt-0.5">Billed monthly</p>
               </div>
               <div className="text-right">
-                <p className="text-white font-bold text-xl">${billedAmount.toFixed(2)}</p>
-                <p className="text-slate-400 text-xs mt-0.5">per month</p>
+                {promo ? (
+                  <>
+                    <p className="text-white font-bold text-xl">
+                      <span className="text-slate-500 line-through text-sm font-medium mr-2">${billedAmount.toFixed(2)}</span>
+                      ${firstCharge.toFixed(2)}
+                    </p>
+                    <p className="text-slate-400 text-xs mt-0.5">first month, then ${billedAmount.toFixed(2)}/mo</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-white font-bold text-xl">${billedAmount.toFixed(2)}</p>
+                    <p className="text-slate-400 text-xs mt-0.5">per month</p>
+                  </>
+                )}
               </div>
             </div>
             <div style={{ height: "1px", background: "rgba(255,255,255,0.06)", marginBottom: "28px" }}/>
@@ -375,6 +414,38 @@ function CheckoutFormInner({ plan, user, billedAmount, onSuccess, onClose }: Che
                 )}
               </div>
 
+              {/* Creator code */}
+              <div>
+                <p className="text-xs text-slate-500 uppercase tracking-widest mb-2">Creator code</p>
+                {promo ? (
+                  <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-sm"
+                    style={{ background: "rgba(16,185,129,0.06)", border: "1px solid rgba(16,185,129,0.25)" }}>
+                    <span className="flex items-center gap-2 min-w-0 text-slate-200">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                      <span className="truncate">{promo.label} <span className="font-semibold text-white">{promo.code}</span>: {promo.discountPercent}% off your first month</span>
+                    </span>
+                    <button type="button" onClick={() => { setPromo(null); setCodeInput(""); }}
+                      className="text-xs text-slate-400 hover:text-white transition-colors cursor-pointer flex-shrink-0">
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <input value={codeInput} onChange={e => { setCodeInput(e.target.value.toUpperCase()); setCodeError(null); }}
+                      onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); applyCode(); } }}
+                      placeholder="Optional" aria-label="Creator code" maxLength={64} autoCapitalize="characters" spellCheck={false}
+                      className="flex-1 min-w-0 px-4 py-3 rounded-xl text-sm text-white placeholder:text-slate-600 outline-none"
+                      style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }} />
+                    <button type="button" onClick={applyCode} disabled={checkingCode || !codeInput.trim()}
+                      className="px-4 rounded-xl text-sm font-medium text-slate-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer hover:text-white"
+                      style={{ border: "1px solid rgba(255,255,255,0.1)", background: "rgba(255,255,255,0.03)" }}>
+                      {checkingCode ? "Checking" : "Apply"}
+                    </button>
+                  </div>
+                )}
+                {codeError && <p className="text-xs text-red-400 mt-2">{codeError}</p>}
+              </div>
+
               {error && (
                 <p className="text-xs text-red-400 flex items-center gap-1.5">
                   <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -412,7 +483,7 @@ function CheckoutFormInner({ plan, user, billedAmount, onSuccess, onClose }: Che
                   <span className="flex items-center justify-center gap-2">
                     <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"/>Processing…
                   </span>
-                ) : `Pay $${billedAmount.toFixed(2)} USD`}
+                ) : `Pay $${firstCharge.toFixed(2)} USD`}
               </button>
 
               <p className="text-center text-xs text-slate-500 flex items-center justify-center gap-1.5">

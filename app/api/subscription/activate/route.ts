@@ -8,6 +8,7 @@ import { planFromPriceId, warnUnknownPrice } from "@/lib/config/stripe-prices";
 import { collectionParams, consentMetadata } from "@/lib/stripe/auto-pay";
 import { periodOf } from "@/lib/stripe/compat";
 import { automaticTaxParams, ensureTaxLocation } from "@/lib/stripe/tax";
+import { checkCreatorCode, recordCodeReferral } from "@/lib/affiliates/referral";
 
 export const runtime = "nodejs";
 
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
     // ── Auth ──────────────────────────────────────────────────────────────
     const authedUser = await getAuthedUser(req);
     if (!authedUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const { userId, supabaseUserId } = authedUser;
+    const { userId, supabaseUserId, email } = authedUser;
 
     const { setupIntentId, autoPay: autoPayRaw } = await req.json() as {
       setupIntentId: string;
@@ -106,6 +107,25 @@ export async function POST(req: NextRequest) {
       // and keeps one subscription per customer.
       const abandoned = await stripe.subscriptions.list({ customer: customerId, status: "incomplete" });
       for (const s of abandoned.data) await stripe.subscriptions.cancel(s.id);
+
+      // A creator code, accepted by create-subscription and checked again
+      // now (the creator could have been paused since). Applied as the
+      // creator's own promotion code, not the bare CREATOR10 coupon, so the
+      // invoice says which creator it was. The referral is written before
+      // the subscription exists: the first invoice's webhook reads it.
+      let discounts: Stripe.SubscriptionCreateParams.Discount[] | undefined;
+      const creatorCode = setupIntent.metadata?.creatorCode;
+      if (creatorCode) {
+        const check = await checkCreatorCode(stripe, creatorCode, { supabaseUserId, email }, customerId);
+        if (!check?.ok) {
+          return NextResponse.json({
+            error: `${check?.error ?? "That creator code is no longer active."} You have not been charged. Go back and check out without it.`,
+          }, { status: 400 });
+        }
+        discounts = [{ promotion_code: check.affiliate.stripe_promotion_code_id! }];
+        await recordCodeReferral(supabaseUserId, check.affiliate.id);
+      }
+
       const params: Stripe.SubscriptionCreateParams = {
         customer:               customerId,
         items:                  [{ price: priceId }],
@@ -113,6 +133,7 @@ export async function POST(req: NextRequest) {
         payment_behavior:       "default_incomplete",
         payment_settings:       { save_default_payment_method: "on_subscription" },
         metadata:               { userId: supabaseUserId, billingCycle: setupIntent.metadata?.billingCycle ?? "monthly" },
+        ...(discounts ? { discounts } : {}),
       };
       let created: Stripe.Subscription;
       try {

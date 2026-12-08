@@ -12,6 +12,12 @@
 // First touch wins: once something is stored it is only replaced when the
 // stored arrival had no signal at all ("direct") and a later one does. The
 // record is sent once after sign-up (AttributionReporter) and then removed.
+//
+// A creator referral (?ref=<slug> on an app link, or pr_ref=<slug> passed on
+// by the marketing site) rides along as `ref`. It follows the same first-touch
+// rule on its own: the first creator link seen is kept, even when the visit
+// that carried it is not the stored first touch. /api/attribution turns it
+// into profiles.referred_by_affiliate (lib/affiliates/referral.ts).
 
 export const ATTRIBUTION_KEY = "pp_signup_attribution";
 
@@ -28,11 +34,15 @@ export interface Attribution {
   landing?: string;
   at?: string;
   direct?: boolean;
+  /** Creator affiliate slug. */
+  ref?: string;
 }
 
 const UTM = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"] as const;
 const CLICK_IDS = ["gclid", "gbraid", "wbraid", "msclkid", "fbclid", "li_fat_id", "ttclid"];
 const UUID = /^[0-9a-f-]{36}$/i;
+// Same shape as lib/affiliates/referral.ts SLUG_RE.
+const SLUG = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 // Hosts a sign-in or payment round-trip comes back from. Returning from Google
 // sign-in must not record the visitor as "came from Google".
@@ -57,6 +67,8 @@ function fromThisVisit(): Attribution {
   const sid = params.get("pr_sid"), vid = params.get("pr_vid");
   if (sid && UUID.test(sid)) a.sid = sid;
   if (vid && UUID.test(vid)) a.vid = vid;
+  const ref = (params.get("pr_ref") ?? params.get("ref") ?? "").trim().toLowerCase();
+  if (SLUG.test(ref)) a.ref = ref;
 
   for (const k of UTM) { const v = clip(params.get(k), 120); if (v) a[k] = v; }
   const click = CLICK_IDS.find(k => params.has(k));
@@ -81,8 +93,13 @@ export function captureAttribution(): void {
   try {
     const now = fromThisVisit();
     const kept = read();
-    if (kept && !(kept.direct && !now.direct)) return;
-    localStorage.setItem(ATTRIBUTION_KEY, JSON.stringify(now));
+    if (kept && !(kept.direct && !now.direct)) {
+      // Keep the first touch, but pick up a creator link it did not have.
+      if (now.ref && !kept.ref) localStorage.setItem(ATTRIBUTION_KEY, JSON.stringify({ ...kept, ref: now.ref }));
+      return;
+    }
+    // A later, better source replacing a "direct" first touch keeps its ref.
+    localStorage.setItem(ATTRIBUTION_KEY, JSON.stringify(kept?.ref && !now.ref ? { ...now, ref: kept.ref } : now));
   } catch {
     /* storage blocked: attribution is best-effort */
   }

@@ -34,6 +34,7 @@ const SECTIONS: Record<string, string> = {
   "/job-application": "Job Application",
   "/job-tools": "Job Tools",
   "/extension": "Extension",
+  "/creator": "Creator",
 };
 
 const SUBPAGES: Record<string, string> = {

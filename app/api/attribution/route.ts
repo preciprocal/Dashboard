@@ -4,10 +4,16 @@
 // Written once: only when the column is still empty and the account is less
 // than two days old, so an existing user signing in from a new link is not
 // re-attributed. See supabase/migrations/0071_signup_attribution.sql.
+//
+// A creator slug (`ref`) is stored in signup_attribution like the rest, and
+// also sets profiles.referred_by_affiliate when it names an approved creator
+// who is not this account (lib/affiliates/referral.ts). That never replaces
+// an existing referrer, and has the same new-account window.
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { z } from 'zod';
 import { supabaseAdmin } from '@/supabase/admin';
+import { SLUG_RE, recordLinkReferral } from '@/lib/affiliates/referral';
 
 export const runtime = 'nodejs';
 
@@ -27,6 +33,7 @@ const Body = z.object({
   landing: str(120),
   at: z.string().datetime().optional(),
   direct: z.boolean().optional(),
+  ref: z.string().trim().toLowerCase().regex(SLUG_RE).optional(),
 }).strict();
 
 async function userId(req: NextRequest): Promise<string | null> {
@@ -61,5 +68,11 @@ export async function POST(req: NextRequest) {
     console.error('[attribution] save failed:', error.message);
     return NextResponse.json({ error: 'Could not save' }, { status: 500 });
   }
-  return NextResponse.json({ ok: true, saved: (data?.length ?? 0) > 0 });
+  const saved = (data?.length ?? 0) > 0;
+
+  // Only for the account this first save belongs to, so an existing user
+  // following a creator link later is not attributed. Never throws.
+  if (saved && attribution.ref) await recordLinkReferral(uid, attribution.ref as string);
+
+  return NextResponse.json({ ok: true, saved });
 }

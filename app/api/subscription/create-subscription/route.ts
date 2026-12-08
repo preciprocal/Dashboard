@@ -8,6 +8,7 @@ import { supabaseAdmin } from "@/supabase/admin";
 import { getAuthedUser } from "@/lib/auth/verify-request";
 import { ensureTaxLocation } from "@/lib/stripe/tax";
 import { priceIdFor, type PaidPlan } from "@/lib/config/stripe-prices";
+import { checkCreatorCode } from "@/lib/affiliates/referral";
 
 export const runtime = "nodejs";
 
@@ -22,11 +23,13 @@ export async function POST(req: NextRequest) {
 
     const { supabaseUserId, email } = authedUser;
 
-    const { plan, country, postalCode } = await req.json() as {
+    const { plan, country, postalCode, promoCode } = await req.json() as {
       plan?: string;
       /** From the checkout form, for Stripe Tax (lib/stripe/tax.ts). */
       country?: string;
       postalCode?: string;
+      /** A creator code from the checkout form (lib/affiliates/referral.ts). */
+      promoCode?: string;
     };
     // The price is resolved here from the plan name, never taken from the
     // browser: a client-supplied price id could be any price on the account.
@@ -66,6 +69,18 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // ── Creator code ───────────────────────────────────────────────────────
+    // Checked here, before the card is saved, so a bad code is reported
+    // while the customer can still fix it. Only its id rides in metadata;
+    // activate checks it again and applies the creator's promotion code.
+    let creatorCode: string | undefined;
+    if (typeof promoCode === "string" && promoCode.trim()) {
+      const check = await checkCreatorCode(stripe, promoCode, { supabaseUserId, email }, customerId);
+      if (!check) return NextResponse.json({ error: "That code can't be used at checkout." }, { status: 400 });
+      if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 });
+      creatorCode = check.affiliate.code ?? undefined;
+    }
+
     // The IP is a location hint for Stripe Tax until the card's billing
     // address arrives with the SetupIntent.
     await ensureTaxLocation(stripe, customerId, {
@@ -85,7 +100,7 @@ export async function POST(req: NextRequest) {
       customer:                  customerId,
       automatic_payment_methods: { enabled: true },
       usage:                     "off_session",
-      metadata:                  { userId: supabaseUserId, plan, priceId, billingCycle },
+      metadata:                  { userId: supabaseUserId, plan, priceId, billingCycle, ...(creatorCode ? { creatorCode } : {}) },
     });
 
     if (!setupIntent.client_secret) {

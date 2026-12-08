@@ -1,6 +1,16 @@
 // app/api/subscription/validate-promo/route.ts
+// Checks a code typed at checkout. Two kinds:
+//   - the hardcoded university / promotional codes below (unchanged)
+//   - creator codes (public.affiliates.code, approved creators only), which
+//     take 10% off the first paid month and credit the creator. See
+//     lib/affiliates/referral.ts. The checkout (pricing page) sends a valid
+//     creator code on to create-subscription, which applies it as the
+//     creator's Stripe promotion code.
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
+import { supabaseAdmin } from "@/supabase/admin";
+import { getAuthedUser } from "@/lib/auth/verify-request";
+import { checkCreatorCode, CREATOR_DISCOUNT_PERCENT } from "@/lib/affiliates/referral";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
   apiVersion: "2025-07-30.basil",
@@ -71,6 +81,34 @@ export async function POST(request: NextRequest) {
     const promoData = PROMO_CODES[upperCode];
 
     if (!promoData) {
+      // Not a university code: maybe a creator's. Signed in is optional
+      // here, but without an account the self-use and first-month checks
+      // wait until create-subscription, which always runs them.
+      const user = await getAuthedUser(request);
+      let customerId: string | null = null;
+      if (user) {
+        const { data: subRow } = await supabaseAdmin
+          .from("subscriptions").select("stripe_customer_id").eq("user_id", user.supabaseUserId).maybeSingle();
+        customerId = (subRow?.stripe_customer_id as string | null) ?? null;
+      }
+      const creator = await checkCreatorCode(
+        stripe, upperCode,
+        user ? { supabaseUserId: user.supabaseUserId, email: user.email } : { supabaseUserId: "", email: null },
+        user ? customerId : null,
+      );
+      if (creator && !creator.ok) {
+        return NextResponse.json({ valid: false, error: creator.error }, { status: 400 });
+      }
+      if (creator?.ok) {
+        return NextResponse.json({
+          valid: true,
+          code: upperCode,
+          discountPercent: CREATOR_DISCOUNT_PERCENT,
+          kind: "creator",
+          label: "Creator code",
+        });
+      }
+
       return NextResponse.json(
         { valid: false, error: "Invalid promo code" },
         { status: 400 }
