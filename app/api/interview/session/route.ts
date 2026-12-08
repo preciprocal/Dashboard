@@ -20,6 +20,9 @@ import {
   durationForPhase,
   WRAP_UP_LEAD_SECONDS,
   WRAP_UP_INSTRUCTION,
+  INTERVIEW_DURATION_SECONDS,
+  PANEL_HR_SHARE,
+  panelSquadIdFor,
   type InterviewPhase,
 } from '@/lib/config/interview-limits';
 import { z } from 'zod';
@@ -28,7 +31,8 @@ import { renewalUnpaid } from '@/lib/billing/renewal-gate';
 export const runtime = 'nodejs';
 
 const schema = z.object({
-  phase: z.enum(['technical', 'behavioural', 'mixed_technical', 'mixed_behavioural']),
+  // 'mixed_panel': a mixed interview as one call with both interviewers.
+  phase: z.enum(['technical', 'behavioural', 'mixed_technical', 'mixed_behavioural', 'mixed_panel']),
 });
 
 export async function POST(req: NextRequest) {
@@ -41,7 +45,7 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid phase' }, { status: 400 });
     }
-    const phase = parsed.data.phase as InterviewPhase;
+    const requested = parsed.data.phase;
 
     const [{ data: sub }, { data: profile }] = await Promise.all([
       supabaseAdmin
@@ -63,6 +67,26 @@ export async function POST(req: NextRequest) {
     // Throws when the env var is missing rather than falling back to an inline
     // assistant. A fallback would silently remove the cap - the call would
     // still connect, so nothing would look broken until the Vapi invoice.
+    // ── Mixed interview as a panel: one call, HR then the lead ──────────────
+    // Not provisioned for this plan: say so, and the client runs the two-call
+    // mixed flow instead, so nothing breaks before the squads exist.
+    if (requested === 'mixed_panel') {
+      const squadId = panelSquadIdFor(planKey);
+      if (!squadId) return NextResponse.json({ panel: false });
+      const maxDurationSeconds = INTERVIEW_DURATION_SECONDS[planKey];
+      return NextResponse.json({
+        panel: true,
+        squadId,
+        phase: 'mixed_panel',
+        plan: planKey,
+        maxDurationSeconds,
+        handOverAtSeconds: Math.round(maxDurationSeconds * PANEL_HR_SHARE),
+        wrapUpAtSeconds: Math.max(30, maxDurationSeconds - WRAP_UP_LEAD_SECONDS),
+        wrapUpInstruction: WRAP_UP_INSTRUCTION,
+      });
+    }
+    const phase = requested as InterviewPhase;
+
     let assistantId: string;
     try {
       assistantId = assistantIdFor(planKey, phase);

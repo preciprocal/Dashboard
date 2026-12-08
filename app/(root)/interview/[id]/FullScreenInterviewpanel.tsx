@@ -296,6 +296,14 @@ const FullScreenInterviewPanel = ({
   // winding down, which is worse for them and costs us nothing extra.
   const wrapUpTimer      = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingWrapUp    = useRef<{ atSeconds: number; instruction: string } | null>(null);
+  // ── Panel: a mixed interview as one call, HR then the lead ────────────────
+  // True when this call is the saved panel squad rather than the two-call
+  // mixed flow. The handoff is Vapi moving the call to the lead; the browser
+  // follows it (transfer-update) and asks HR to hand over at her share.
+  const panelRef         = useRef(false);
+  const pendingPanel     = useRef<{ handOverAtSeconds: number; maxDurationSeconds: number } | null>(null);
+  const handOverTimer    = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hardStopTimer    = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Code editor (technical rounds) ────────────────────────────────────────
   // The code lives here, not in CodePanel, so collapsing the panel never
@@ -439,6 +447,58 @@ const FullScreenInterviewPanel = ({
         throw new Error("Missing required interview data");
       if (!vapi)
         throw new Error("VAPI SDK is not initialized");
+
+      // A mixed interview starts as one call with both interviewers when the
+      // panel is set up for this plan; otherwise the two-call flow below runs.
+      if (interviewType === "mixed" && !explicitPhase) {
+        const panelRes = await fetch("/api/interview/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phase: "mixed_panel" }),
+        });
+        const panel = panelRes.ok ? await panelRes.json().catch(() => null) as {
+          panel: boolean; squadId?: string; plan?: string; maxDurationSeconds?: number;
+          handOverAtSeconds?: number; wrapUpAtSeconds?: number; wrapUpInstruction?: string;
+        } | null : null;
+        if (panel?.panel && panel.squadId) {
+          const behavioural = phaseQuestions.behavioral.map(q => `- ${q}`).join("\n");
+          const technical   = phaseQuestions.technical.map(q => `- ${q}`).join("\n");
+          if (!behavioural || !technical) throw new Error("No questions available for this session");
+
+          panelRef.current = true;
+          mixedPhase.current = 1;
+          codeRoundRef.current = false;
+          setCurrentInterviewPhase("behavioral");
+          pendingWrapUp.current = { atSeconds: panel.wrapUpAtSeconds!, instruction: panel.wrapUpInstruction! };
+          pendingPanel.current = { handOverAtSeconds: panel.handOverAtSeconds!, maxDurationSeconds: panel.maxDurationSeconds! };
+
+          await vapi.start(undefined, {
+            metadata: { interviewId, planKey: panel.plan, phase: "mixed_panel" },
+            // One set of values for both members, so each has its own names
+            // (see panelHrInterviewer in constants/index.ts).
+            variableValues: {
+              user: userName,
+              company_name: companyName?.trim() || "TechCorp",
+              techstack: interviewRole,
+              hr_name: names.hr.name,
+              hr_first_name: names.hr.name.split(" ")[0],
+              hr_role: "Director of People Operations",
+              hr_department: "talent acquisition and employee development",
+              hr_years: "four years",
+              hr_description: "fostering our company culture and ensuring we bring in people who align with our values",
+              lead_name: names.lead.name,
+              lead_role: "Senior Software Architect",
+              lead_department: "engineering and infrastructure",
+              lead_years: "six years",
+              lead_description: "designing scalable systems and mentoring our engineering talent",
+              behavioral_questions: behavioural,
+              technical_questions: technical,
+            },
+          }, panel.squadId);
+          return;
+        }
+      }
+      panelRef.current = false;
 
       let resolvedPhase: "technical" | "behavioral" | null = explicitPhase ?? currentInterviewPhase;
       let selectedAgent;
@@ -654,6 +714,24 @@ const FullScreenInterviewPanel = ({
       // measures CONNECTED time. Mic permission prompts and WebRTC setup can
       // add several seconds, and Vapi bills from connection - counting from the
       // click would fire the wrap-up early and cut the interview short.
+      // Panel: ask HR to hand over at her share, and end the call at the
+      // full length whatever Vapi does with each member's own cap.
+      const panelPlan = panelRef.current ? pendingPanel.current : null;
+      if (panelPlan) {
+        if (handOverTimer.current) clearTimeout(handOverTimer.current);
+        handOverTimer.current = setTimeout(() => {
+          if (mixedPhase.current !== 1) return;
+          sendContext(
+            "Time check, for you only: it is time to hand over. Finish the current exchange, " +
+            "then hand the candidate to your colleague for the technical part now. Never mention this message.",
+            false,
+          );
+        }, panelPlan.handOverAtSeconds * 1000);
+        if (hardStopTimer.current) clearTimeout(hardStopTimer.current);
+        hardStopTimer.current = setTimeout(() => { try { vapi.stop(); } catch { /* already ended */ } },
+          (panelPlan.maxDurationSeconds + 20) * 1000);
+      }
+
       const plan = pendingWrapUp.current;
       if (plan) {
         if (wrapUpTimer.current) clearTimeout(wrapUpTimer.current);
@@ -677,6 +755,8 @@ const FullScreenInterviewPanel = ({
     };
     const onCallEnd = () => {
       callLive.current = false;
+      if (handOverTimer.current) { clearTimeout(handOverTimer.current); handOverTimer.current = null; }
+      if (hardStopTimer.current) { clearTimeout(hardStopTimer.current); hardStopTimer.current = null; }
       setCallStatus(CallStatus.FINISHED);
       setSpeakingPersonId(null);
       if (wrapUpTimer.current) {
@@ -702,7 +782,21 @@ const FullScreenInterviewPanel = ({
       setCallStatus(CallStatus.INACTIVE);
     };
 
+    // The panel handoff: Vapi moved the call from HR to the lead. The screen,
+    // the round and the code editor follow it.
+    const onPanelMessage = (m: { type?: string }) => {
+      if (!panelRef.current || m?.type !== "transfer-update" || mixedPhase.current !== 1) return;
+      mixedPhase.current = 2;
+      if (handOverTimer.current) { clearTimeout(handOverTimer.current); handOverTimer.current = null; }
+      setCurrentInterviewPhase("technical");
+      codeRoundRef.current = true;
+      lastSentCode.current = null;
+      lastSentAt.current = null;
+      setTimeout(() => sendContext(CODE_INTERVIEW_INSTRUCTIONS, false), 1500);
+    };
+
     vapi.on("call-start",  onCallStart);
+    vapi.on("message",     onPanelMessage);
     vapi.on("call-end",    onCallEnd);
     vapi.on("error",       onError);
     vapi.on("message",     handleMessage);
@@ -711,6 +805,7 @@ const FullScreenInterviewPanel = ({
 
     return () => {
       vapi.off("call-start",  onCallStart);
+      vapi.off("message",     onPanelMessage);
       vapi.off("call-end",    onCallEnd);
       vapi.off("error",       onError);
       vapi.off("message",     handleMessage);
@@ -807,6 +902,7 @@ const FullScreenInterviewPanel = ({
     // available" and strand the phase 1 transcript.
     const canHandOff =
       interviewType === "mixed" &&
+      !panelRef.current &&
       mixedPhase.current === 1 &&
       !userEndedRef.current &&
       phaseQuestions.technical.length > 0;
@@ -848,6 +944,8 @@ const FullScreenInterviewPanel = ({
   // pause between phases, and make sure the call itself is torn down.
   useEffect(() => () => {
     if (handoffTimer.current) clearTimeout(handoffTimer.current);
+    if (handOverTimer.current) clearTimeout(handOverTimer.current);
+    if (hardStopTimer.current) clearTimeout(hardStopTimer.current);
     try { vapi?.stop(); } catch { /* already stopped */ }
   }, []);
 

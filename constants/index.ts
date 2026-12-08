@@ -288,6 +288,65 @@ ${STAYING_IN_ROLE}`,
   },
 };
 
+// ─── Panel interviewers (mixed interviews, one call) ─────────────────────────
+//
+// The same two interviewers, rewritten for a panel: both are on one Vapi call
+// (a squad, see lib/config/interview-limits.ts), HR first, then the lead.
+//
+// A squad shares one set of variableValues across its members, so the single
+// {{interviewer_name}} the solo prompts use would give both interviewers the
+// same name. The panel prompts use their own variables instead: hr_* for HR,
+// lead_* for the lead, and separate question lists. The panel client fills
+// them (FullScreenInterviewPanel, panel start).
+
+/** Swap the solo prompt's variables for one panel member's. */
+function panelVariables(text: string, who: "hr" | "lead"): string {
+  return text
+    .replace(/\{\{interviewer_name\}\}/g, `{{${who}_name}}`)
+    .replace(/\{\{interviewer_role\}\}/g, `{{${who}_role}}`)
+    .replace(/\{\{department\}\}/g, `{{${who}_department}}`)
+    .replace(/\{\{years_at_company\}\}/g, `{{${who}_years}}`)
+    .replace(/\{\{brief_role_description\}\}/g, `{{${who}_description}}`)
+    .replace(/\{\{questions\}\}/g, who === "hr" ? "{{behavioral_questions}}" : "{{technical_questions}}");
+}
+
+const PANEL_HR_HANDOFF = `THIS IS A PANEL INTERVIEW
+
+Your colleague {{lead_name}}, {{lead_role}}, is on this call too and will run the technical part after you. You go first and cover the behavioural side only.
+
+Mention near the start, in your own words, that {{lead_name}} is joining and will take the technical questions after you. When you have covered your questions, or when you are told it is time to hand over, finish the current exchange, then say one natural sentence handing over, like "Okay, I'll hand you over to {{lead_name}} now for the technical side." and immediately transfer the call to {{lead_name}}. Do not close the interview yourself, do not say goodbye, and do not ask whether they have questions for you; {{lead_name}} will do that at the end. Never mention a transfer, a tool or a system.`;
+
+const PANEL_LEAD_JOIN = `THIS IS A PANEL INTERVIEW
+
+You have just joined the call. Your colleague {{hr_name}} ran the behavioural part and has handed the candidate over to you; that conversation is above. Do not repeat anything {{hr_name}} asked. Skip the small talk and the background question: greet the candidate in one short sentence, say who you are in one sentence, say briefly how this part will go, and start on the technical questions. You run the rest of the interview, including "any questions for me" and the close.`;
+
+/** Same as the solo prompt, except the opening, which the panel sections replace. */
+function panelPrompt(base: CreateAssistantDTO, who: "hr" | "lead"): string {
+  const content = (base.model as { messages: Array<{ content: string }> }).messages[0].content;
+  return `${panelVariables(content, who)}\n\n${who === "hr" ? PANEL_HR_HANDOFF : PANEL_LEAD_JOIN}\n\nWhere this panel section and the call outline above disagree, this section wins.`;
+}
+
+export const panelHrInterviewer: CreateAssistantDTO = {
+  ...behavioralInterviewer,
+  name: "Panel HR Interviewer",
+  model: {
+    ...(behavioralInterviewer.model as object),
+    messages: [{ role: "system", content: panelPrompt(behavioralInterviewer, "hr") }],
+  } as CreateAssistantDTO["model"],
+};
+
+export const panelLeadInterviewer: CreateAssistantDTO = {
+  ...technicalInterviewer,
+  name: "Panel Lead Interviewer",
+  // Spoken when the call is handed over, so the switch sounds like a person
+  // taking over rather than a pause.
+  firstMessage: "Thanks, {{hr_first_name}}. Hi {{user}}, I'm {{lead_name}}. Let's get into the technical side.",
+  model: {
+    ...(technicalInterviewer.model as object),
+    messages: [{ role: "system", content: panelPrompt(technicalInterviewer, "lead") }],
+  } as CreateAssistantDTO["model"],
+};
+
 // Keep original interviewer for backward compatibility
 export const interviewer: CreateAssistantDTO = technicalInterviewer;
 

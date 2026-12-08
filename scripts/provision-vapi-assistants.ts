@@ -23,10 +23,11 @@
 
 import {
   expectedAssistants,
+  expectedPanels,
   END_CALL_MESSAGE,
   type InterviewPhase,
 } from "../lib/config/interview-limits";
-import { technicalInterviewer, behavioralInterviewer } from "../constants";
+import { technicalInterviewer, behavioralInterviewer, panelHrInterviewer, panelLeadInterviewer } from "../constants";
 
 const API = "https://api.vapi.ai";
 const NAME_PREFIX = "preciprocal";
@@ -143,6 +144,63 @@ async function main() {
 
     results.push({ envVar: e.envVar, id: saved.id, action, seconds: e.expectedMaxDurationSeconds });
   }
+
+  // ── Panel squads (mixed interviews in one call) ──────────────────────────
+  // Two members per tier: HR first, who can hand over to the lead and only
+  // to the lead; the lead has no way back. Both carry the full interview
+  // length (see the duration note in lib/config/interview-limits.ts).
+  const existingSquads: Array<{ id: string; name?: string }> = await vapi(key, "/squad");
+  const squadByName = new Map(existingSquads.filter((s) => s.name).map((s) => [s.name!, s.id]));
+  const panelResults: Array<{ envVar: string; id: string; action: string }> = [];
+
+  for (const p of expectedPanels()) {
+    const members: Record<"hr" | "lead", string> = { hr: "", lead: "" };
+    for (const who of ["hr", "lead"] as const) {
+      const name = `${NAME_PREFIX}-${p.tier}-panel_${who}`;
+      const payload = {
+        ...(who === "hr" ? panelHrInterviewer : panelLeadInterviewer),
+        name,
+        maxDurationSeconds: p.maxDurationSeconds,
+        endCallMessage: END_CALL_MESSAGE,
+        silenceTimeoutSeconds: 30,
+        ...(server ? { server, serverMessages: SERVER_MESSAGES } : {}),
+      };
+      const id = byName.get(name);
+      if (dryRun) { members[who] = id ?? "(would create)"; continue; }
+      const saved = id
+        ? await vapi(key, `/assistant/${id}`, { method: "PATCH", body: JSON.stringify(payload) })
+        : await vapi(key, "/assistant", { method: "POST", body: JSON.stringify(payload) });
+      members[who] = saved.id;
+    }
+
+    const squadName = `${NAME_PREFIX}-${p.tier}-panel`;
+    const squad = {
+      name: squadName,
+      members: [
+        {
+          assistantId: members.hr,
+          assistantDestinations: [{
+            type: "assistant",
+            assistantName: `${NAME_PREFIX}-${p.tier}-panel_lead`,
+            // HR says the handover line herself; nothing extra is spoken.
+            message: "",
+            description: "Hand the candidate to the technical lead once the behavioural questions are done, or when told it is time to hand over.",
+          }],
+        },
+        { assistantId: members.lead },
+      ],
+    };
+    const squadId = squadByName.get(squadName);
+    const action = squadId ? "update" : "create";
+    if (dryRun) { panelResults.push({ envVar: p.envVar, id: squadId ?? "(would create)", action }); continue; }
+    const savedSquad = squadId
+      ? await vapi(key, `/squad/${squadId}`, { method: "PATCH", body: JSON.stringify(squad) })
+      : await vapi(key, "/squad", { method: "POST", body: JSON.stringify(squad) });
+    panelResults.push({ envVar: p.envVar, id: savedSquad.id, action });
+  }
+
+  console.log(`\nPanel squads: ${panelResults.length}`);
+  for (const r of panelResults) console.log(`  ${r.action.padEnd(6)} ${r.envVar}=${r.id}`);
 
   console.log(`\n${dryRun ? "DRY RUN - nothing written" : "Provisioned"}: ${results.length} assistants\n`);
   for (const r of results) {

@@ -189,3 +189,41 @@ export function expectedAssistants(): Array<{
     })),
   );
 }
+
+// ─── Panel (mixed interviews in one call) ────────────────────────────────────
+//
+// A mixed interview runs as ONE Vapi call with two interviewers: HR opens and
+// covers the behavioural part, then hands the candidate to the technical lead,
+// who runs the technical part and closes. Vapi calls this a squad; it is saved
+// in Vapi (scripts/provision-vapi-assistants.ts) and started by id, so the
+// browser picks which squad runs but cannot change its limits.
+//
+// Duration: Vapi's docs do not say whether a member's maxDurationSeconds is
+// counted from the start of the call or restarted at the handoff. So both
+// members get the full interview length, the handoff goes one way only (HR to
+// lead, never back), the browser tells HR to hand over at her share and ends
+// the call at the full length. The worst case, a modified client that also
+// blocks the stop on a Vapi that restarts the timer, is bounded by one
+// handoff: HR's share plus the full length.
+
+/** When HR is told to hand over, as a share of the whole interview. */
+export const PANEL_HR_SHARE = MIXED_SPLIT.behavioural;
+
+/** Saved panel squad for a plan, or null when not provisioned (the client then uses the two-call flow). */
+export function panelSquadIdFor(planKey: keyof PlanLimits): string | null {
+  const tier = planKey === "admin" ? "premium" : planKey;
+  return process.env[`VAPI_SQUAD_${tier.toUpperCase()}_PANEL`] || null;
+}
+
+/** The panel squads and their two members, for provisioning. */
+export function expectedPanels(): Array<{
+  tier: "free" | "pro" | "premium";
+  envVar: string;
+  maxDurationSeconds: number;
+}> {
+  return (["free", "pro", "premium"] as const).map((tier) => ({
+    tier,
+    envVar: `VAPI_SQUAD_${tier.toUpperCase()}_PANEL`,
+    maxDurationSeconds: INTERVIEW_DURATION_SECONDS[tier],
+  }));
+}
