@@ -88,7 +88,7 @@ const P = {
   jordan:  { name: "Jordan Hayes",   initials: "JH", portrait: "/interviewers/jordan-hayes.webp" },
   meera:   { name: "Meera Joshi",    initials: "MJ" },
   kevin:   { name: "Kevin Zhang",    initials: "KZ" },
-  ryan:    { name: "Ryan Cooper",    initials: "RC" },
+  ryan:    { name: "Ryan Cooper",    initials: "RC", portrait: "/interviewers/ryan-cooper.webp" },
   aditya:  { name: "Aditya Nair",    initials: "AN" },
   rahul:   { name: "Rahul Bose",     initials: "RB" },
 } satisfies Record<string, Persona>;
