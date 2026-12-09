@@ -86,8 +86,8 @@ const P = {
   marcus:  { name: "Marcus Johnson", initials: "MJ", accent: "us" },
   // Juniors do not speak.
   jordan:  { name: "Jordan Hayes",   initials: "JH", portrait: "/interviewers/jordan-hayes.webp" },
-  meera:   { name: "Meera Joshi",    initials: "MJ" },
-  kevin:   { name: "Kevin Zhang",    initials: "KZ" },
+  meera:   { name: "Meera Joshi",    initials: "MJ", portrait: "/interviewers/meera-joshi.webp" },
+  kevin:   { name: "Kevin Zhang",    initials: "KZ", portrait: "/interviewers/kevin-zhang.webp" },
   ryan:    { name: "Ryan Cooper",    initials: "RC", portrait: "/interviewers/ryan-cooper.webp" },
   aditya:  { name: "Aditya Nair",    initials: "AN" },
   rahul:   { name: "Rahul Bose",     initials: "RB" },
