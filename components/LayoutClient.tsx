@@ -169,6 +169,9 @@ const PUBLIC_ROUTES = [
   '/sign-in', '/sign-up', '/forgot-password', '/reset-password',
   '/verify-email', '/onboarding', '/auth/action', '/auth',
   '/help', '/terms', '/privacy', '/subscription',
+  // Tracked resume links (app/r/[token]). The trailing slash matters: a bare
+  // '/r' prefix would also make '/resume' public.
+  '/r/',
 ];
 
 /**
@@ -723,7 +726,7 @@ function LayoutContent({ children, user }: LayoutClientProps) {
   const navBadge = (id: string) => (id === 'help' ? unreadTickets : 0);
 
   const authPages   = ['/sign-in', '/sign-up', '/forgot-password', '/reset-password', '/verify-email', '/onboarding', '/auth/action', '/auth'];
-  const publicPages = ['/help', '/terms', '/privacy', '/subscription'];
+  const publicPages = ['/help', '/terms', '/privacy', '/subscription', '/r/'];
 
   const isAuthPage    = authPages.some(page   => pathname.startsWith(page));
   const isPublicPage  = publicPages.some(page => pathname.startsWith(page));

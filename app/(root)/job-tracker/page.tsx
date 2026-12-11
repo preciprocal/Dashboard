@@ -11,7 +11,7 @@ import {
   Edit3, Trash2, X, Save, Search, Filter, ChevronDown,
   CheckCircle2, DollarSign, Globe, Laptop, Landmark,
   SlidersHorizontal, CalendarPlus, Sparkles, UserSearch,
-  Check, Shield, ArrowRight, Mic, ShieldCheck, Send,
+  Check, Shield, ArrowRight, Mic, ShieldCheck, Send, Eye,
 } from 'lucide-react';
 import Link from 'next/link';
 import { CompanyLogo, useCompanyLogos } from '@/components/jobs/CompanyLogo';
@@ -37,6 +37,7 @@ import type { InterviewSchedule } from '@/lib/calendar/status';
 import InfoTip from '@/components/ui/info-tip';
 import DateInput from '@/components/ui/date-input';
 import { GLOSSARY } from '@/lib/glossary';
+import { timeAgo, type OutreachLink } from '@/lib/outreach/compose';
 import FeatureEmpty from '@/components/ui/feature-empty';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -282,8 +283,10 @@ function H1bBadge({ history, years }: { history: H1bHistory | null; years: strin
   );
 }
 
-function AppCard({ app, logoDomain, everify, everifySyncedAt, h1b, h1bYears, schedule, onSchedule, onEdit, onDelete, onStatusChange, onCreatePlan, onFindContacts }: {
-  app: Application; logoDomain?: string | null; everify?: EverifyStatus; everifySyncedAt: string | null; h1b?: H1bHistory | null; h1bYears: string[] | null; schedule: InterviewSchedule | null; onSchedule: () => void; onEdit: () => void; onDelete: () => void; onStatusChange: (status: AppStatus) => void; onCreatePlan: () => void; onFindContacts: () => void;
+function AppCard({ app, logoDomain, everify, everifySyncedAt, h1b, h1bYears, resumeOpenedAt, schedule, onSchedule, onEdit, onDelete, onStatusChange, onCreatePlan, onFindContacts }: {
+  app: Application; logoDomain?: string | null; everify?: EverifyStatus; everifySyncedAt: string | null; h1b?: H1bHistory | null; h1bYears: string[] | null;
+  /** When a tracked resume link sent from Find Contacts for this job was last opened. */
+  resumeOpenedAt?: string | null; schedule: InterviewSchedule | null; onSchedule: () => void; onEdit: () => void; onDelete: () => void; onStatusChange: (status: AppStatus) => void; onCreatePlan: () => void; onFindContacts: () => void;
 }) {
   const [showStatusMenu, setShowStatusMenu] = useState(false);
   const menuRef = React.useRef<HTMLDivElement>(null);
@@ -319,6 +322,7 @@ function AppCard({ app, logoDomain, everify, everifySyncedAt, h1b, h1bYears, sch
           {app.status === 'offer' && <Link href={`/salary?${new URLSearchParams({ title: app.jobTitle, location: app.location ?? '', offer: app.salary ?? '' })}`} className="flex items-center gap-1 text-xs text-indigo-300 hover:text-indigo-200"><DollarSign className="w-3 h-3" /> Market pay</Link>}
           {everify && <EverifyBadge status={everify} syncedAt={everifySyncedAt} />}
           {h1bYears && h1b !== undefined && <H1bBadge history={h1b} years={h1bYears} />}
+          {resumeOpenedAt && <span className="flex items-center gap-1 text-xs text-emerald-400" title="The resume link in an email you sent from Find Contacts was opened"><Eye className="w-3 h-3" /> Resume opened {timeAgo(resumeOpenedAt)}</span>}
         </div>
         <div className="flex items-center justify-between gap-2">
           <div className="relative" ref={menuRef}>
@@ -464,6 +468,26 @@ export default function JobTrackerPage() {
   const [planModal, setPlanModal] = useState<Application | null>(null);
   const [creatingPlan, setCreatingPlan] = useState(false);
   const [contactsModal, setContactsModal] = useState<Application | null>(null);
+  // Last time a tracked resume link sent for each application was opened
+  // (app/api/outreach/links). Refreshed when Find Contacts closes.
+  const [resumeOpens, setResumeOpens] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!user || contactsModal) return;
+    let cancelled = false;
+    fetch('/api/outreach/links', { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then((j: { links?: OutreachLink[] } | null) => {
+        if (cancelled || !j) return;
+        const latest: Record<string, string> = {};
+        for (const l of j.links ?? []) {
+          if (!l.applicationId || !l.lastViewedAt) continue;
+          if (!latest[l.applicationId] || l.lastViewedAt > latest[l.applicationId]) latest[l.applicationId] = l.lastViewedAt;
+        }
+        setResumeOpens(latest);
+      })
+      .catch(() => { /* the badge is optional */ });
+    return () => { cancelled = true; };
+  }, [user, contactsModal]);
   const [showFeedback, setShowFeedback] = useState(false);
   const [nextStepCtx, setNextStepCtx] = useState<{ company: string; jobTitle: string } | null>(null); // ← ADDED
   // Interview times and Google Calendar (components/calendar).
@@ -707,7 +731,7 @@ export default function JobTrackerPage() {
                 <p className="text-xs text-slate-500">{filtered.length} application{filtered.length !== 1 ? 's' : ''}{(search || filterStatus !== 'all' || filterWork !== 'all' || waitingOnly) ? ' matching filters' : ''}{waitingOnly && <> · waiting over a week <button onClick={() => setWaitingOnly(false)} className="text-indigo-300 hover:text-indigo-200 ml-1">Clear</button></>}</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {filtered.map(app => (
-                    <AppCard key={app.id} app={app} logoDomain={logos[app.company]} everify={everify.statuses[app.company.trim()]} everifySyncedAt={everify.syncedAt} h1b={h1b?.histories[app.company.trim()]} h1bYears={h1b?.years ?? null}
+                    <AppCard key={app.id} app={app} logoDomain={logos[app.company]} everify={everify.statuses[app.company.trim()]} everifySyncedAt={everify.syncedAt} h1b={h1b?.histories[app.company.trim()]} h1bYears={h1b?.years ?? null} resumeOpenedAt={resumeOpens[app.id] ?? null}
                       schedule={interviews.schedules[app.id] ?? null} onSchedule={() => setScheduleFor(app.id)} onEdit={() => handleEdit(app)} onDelete={() => handleDelete(app.id)}
                       onStatusChange={status => handleStatusChange(app.id, status)} onCreatePlan={() => setPlanModal(app)}
                       onFindContacts={() => handleFindContacts(app)} />

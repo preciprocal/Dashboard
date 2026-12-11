@@ -6,13 +6,20 @@
 // app/api/job-tracker/find-contacts, recruiters and hiring managers first,
 // each with a drafted note the student edits before sending from their own
 // mail. One search uses one 'findContacts' unit, counted by the route.
-import { useEffect, useMemo, useState } from 'react';
+//
+// Sending opens Gmail, Outlook on the web or the device's mail app with the
+// note filled in. When the student has a resume, the note also carries a
+// tracked link to it (app/api/outreach/links), one per person, and the sheet
+// shows whether that link has been opened.
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import Link from 'next/link';
 import { toast } from 'sonner';
-import { ArrowLeft, Check, Copy, ExternalLink, Globe, Linkedin, Loader2, Mail, RefreshCw, Search, Sparkles, UserSearch, Users, X } from 'lucide-react';
+import { ArrowLeft, Check, Copy, ExternalLink, Eye, Globe, Link2, Linkedin, Loader2, Mail, RefreshCw, Search, Sparkles, UserSearch, Users, X } from 'lucide-react';
 import { CompanyLogo } from '@/components/jobs/CompanyLogo';
 import AutoTextarea from '@/components/ui/auto-textarea';
 import SaveToContactsButton from '@/components/contacts/SaveToContactsButton';
+import { gmailComposeUrl, linkStatus, mailtoUrl, outlookComposeUrl, withResumeLink, type OutreachLink, type SendChannel } from '@/lib/outreach/compose';
 
 export interface FoundContact {
   email: string; firstName: string; lastName: string; fullName: string;
@@ -58,6 +65,34 @@ export default function FindContactsSheet({ app, logoDomain, searchesLeft, onClo
   const [showPerson, setShowPerson] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, { subject: string; body: string }>>({});
   const [copied, setCopied] = useState<string | null>(null);
+  /** Tracked resume links already made for people at this application, newest first. */
+  const [links, setLinks] = useState<OutreachLink[]>([]);
+  /** The resume a link would show: undefined while loading, null when there is none. */
+  const [resume, setResume] = useState<{ fileName: string } | null | undefined>(undefined);
+  const [includeLink, setIncludeLink] = useState(true);
+  /** People whose note already has the link line, so later edits to it are kept. */
+  const [linked, setLinked] = useState<Record<string, true>>({});
+  const [sending, setSending] = useState<SendChannel | null>(null);
+  const [toggling, setToggling] = useState(false);
+
+  const loadLinks = useCallback(async (withResume: boolean) => {
+    try {
+      const res = await fetch(`/api/outreach/links?applicationId=${encodeURIComponent(app.id)}${withResume ? '&resume=1' : ''}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json() as { links?: OutreachLink[]; resume?: { fileName: string } | null };
+      setLinks(data.links ?? []);
+      if (withResume) setResume(data.resume ?? null);
+    } catch { /* status is a nice-to-have; sending still works */ }
+  }, [app.id]);
+
+  // Loaded once, then refreshed when the student comes back to this tab, which
+  // is when a link may have been opened since they last looked.
+  useEffect(() => {
+    void loadLinks(true);
+    const onVisible = () => { if (document.visibilityState === 'visible') void loadLinks(false); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [loadLinks]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -100,15 +135,72 @@ export default function FindContactsSheet({ app, logoDomain, searchesLeft, onClo
   const draft = person ? drafts[person.email] : null;
   const setDraft = (patch: Partial<{ subject: string; body: string }>) => person && setDrafts(d => ({ ...d, [person.email]: { ...d[person.email], ...patch } }));
 
-  const gmail = () => {
-    if (!person || !draft) return;
-    const u = new URL('https://mail.google.com/mail/');
-    u.searchParams.set('view', 'cm'); u.searchParams.set('to', person.email); u.searchParams.set('su', draft.subject); u.searchParams.set('body', draft.body);
-    window.open(u.toString(), '_blank', 'noopener,noreferrer');
+  /** The link for someone: their newest active one, else their newest. */
+  const linkFor = (email: string) => {
+    const mine = links.filter(l => l.recipientEmail === email.toLowerCase());
+    return mine.find(l => !l.disabledAt) ?? mine[0] ?? null;
   };
-  const mailApp = () => {
-    if (!person || !draft) return;
-    window.location.href = `mailto:${encodeURIComponent(person.email)}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}`;
+  const personLink = person ? linkFor(person.email) : null;
+
+  /** The tracked link for this person, made on first send. Null means send without one. */
+  const ensureLink = async (channel: SendChannel): Promise<OutreachLink | null> => {
+    if (!person) return null;
+    const have = linkFor(person.email);
+    if (have && !have.disabledAt) return have;
+    try {
+      const res = await fetch('/api/outreach/links', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ recipientEmail: person.email, recipientName: person.fullName || null, recipientCompany: app.company, applicationId: app.id, channel }),
+      });
+      const data = await res.json().catch(() => ({})) as { link?: OutreachLink | null };
+      const link = res.ok ? data.link ?? null : null;
+      if (link) setLinks(ls => [link, ...ls.filter(l => l.id !== link.id)]);
+      return link;
+    } catch { return null; }
+  };
+
+  const send = async (channel: SendChannel, personal = false) => {
+    if (!person || !draft || sending) return;
+    // A web mail tab is opened now, while the click still counts as the
+    // student's own action, and pointed at the draft once the link is ready.
+    // Opened after the await instead, Safari and others block it as a popup.
+    const tab = channel === 'mailto' ? null : window.open('', '_blank');
+    if (tab) tab.opener = null;
+
+    let body = draft.body;
+    if (includeLink && resume && !linked[person.email]) {
+      setSending(channel);
+      const link = await ensureLink(channel);
+      setSending(null);
+      if (link) {
+        body = withResumeLink(body, link.url);
+        setDraft({ body });
+        setLinked(m => ({ ...m, [person.email]: true }));
+      }
+    }
+
+    const mail = { to: person.email, subject: draft.subject, body };
+    const url = channel === 'gmail' ? gmailComposeUrl(mail) : channel === 'outlook' ? outlookComposeUrl(mail, personal) : mailtoUrl(mail);
+    if (channel === 'mailto') window.location.href = url;
+    else if (tab) tab.location.href = url;
+    else window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const toggleLink = async (link: OutreachLink) => {
+    setToggling(true);
+    try {
+      const res = await fetch('/api/outreach/links', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: link.id, disabled: !link.disabledAt }),
+      });
+      const data = await res.json().catch(() => ({})) as { link?: OutreachLink; error?: string };
+      if (!res.ok || !data.link) throw new Error(data.error || 'Could not update the link');
+      const next = data.link;
+      setLinks(ls => ls.map(l => (l.id === next.id ? next : l)));
+      toast.success(next.disabledAt ? 'Link turned off. Anyone opening it now sees that it is no longer available.' : 'Link turned back on');
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not update the link');
+    } finally { setToggling(false); }
   };
 
   const domainForm = (
@@ -229,6 +321,12 @@ export default function FindContactsSheet({ app, logoDomain, searchesLeft, onClo
                         <span className="min-w-0 flex-1">
                           <span className="block text-[13px] font-medium text-white truncate">{c.fullName}</span>
                           <span className="block text-[12px] text-[var(--text-4)] truncate">{c.position || roleLabel(c.position)}</span>
+                          {(() => {
+                            const l = linkFor(c.email);
+                            if (!l) return null;
+                            const st = linkStatus(l);
+                            return <span className={`block text-[11.5px] truncate mt-0.5 ${st.tone === 'opened' ? 'text-emerald-400' : 'text-[var(--text-5)]'}`}>{st.label}</span>;
+                          })()}
                         </span>
                         <Chip>{roleLabel(c.position)}</Chip>
                       </button>
@@ -269,6 +367,23 @@ export default function FindContactsSheet({ app, logoDomain, searchesLeft, onClo
                         )}
                         <SaveToContactsButton key={person.email} person={person} company={app.company} applicationId={app.id} />
                       </div>
+                      {personLink && (() => {
+                        const st = linkStatus(personLink);
+                        return (
+                          <div className="flex items-center gap-x-3 gap-y-1.5 px-3.5 min-h-12 py-2.5 flex-wrap">
+                            <Eye className={`w-4 h-4 flex-shrink-0 ${st.tone === 'opened' ? 'text-emerald-400' : 'text-[var(--text-4)]'}`} />
+                            <span className={`text-[13px] flex-1 min-w-0 ${st.tone === 'opened' ? 'text-white' : 'text-[var(--text-3)]'}`}>{st.label}</span>
+                            <span className="flex items-center gap-3">
+                              <button onClick={() => copy('link', personLink.url, 'Resume link')} disabled={!!personLink.disabledAt} className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-3)] hover:text-white disabled:opacity-40">
+                                {copied === 'link' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Link2 className="w-3.5 h-3.5" />} Copy link
+                              </button>
+                              <button onClick={() => toggleLink(personLink)} disabled={toggling} className="text-[12px] text-[var(--text-3)] hover:text-white disabled:opacity-40">
+                                {personLink.disabledAt ? 'Turn on' : 'Turn off'}
+                              </button>
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     <div className="rounded-xl ring-1 ring-inset ring-white/[0.07] bg-white/[0.02] overflow-hidden">
@@ -290,10 +405,34 @@ export default function FindContactsSheet({ app, logoDomain, searchesLeft, onClo
                             onChange={e => setDraft({ body: e.target.value })} />
                         </label>
                         <p className="text-[11.5px] text-[var(--text-5)]">Drafted by AI for this role. Read it, make it yours, then send it from your own email.</p>
+                        {resume ? (
+                          <label className="flex items-start gap-2.5 rounded-lg px-3 py-2.5 ring-1 ring-inset ring-white/[0.06] bg-white/[0.02] cursor-pointer">
+                            <input type="checkbox" className="mt-0.5 accent-[var(--accent)]" checked={includeLink} onChange={e => setIncludeLink(e.target.checked)} />
+                            <span className="min-w-0">
+                              <span className="block text-[12.5px] text-[var(--text-2)]">Add a link to my resume</span>
+                              <span className="block text-[11.5px] text-[var(--text-4)] mt-0.5 break-words">A link made for this person that shows {resume.fileName}. It goes in before your sign-off when you open the draft, and you see here when it is opened.</span>
+                            </span>
+                          </label>
+                        ) : resume === null ? (
+                          <p className="text-[11.5px] text-[var(--text-4)]"><Link href="/profile" className="text-[var(--text-2)] hover:text-white underline underline-offset-2">Upload a resume</Link> to add a link to it in your note and see when it is opened.</p>
+                        ) : null}
                       </div>
-                      <div className="flex flex-col sm:flex-row gap-2 px-3.5 py-3 border-t border-white/[0.06]">
-                        <button onClick={gmail} disabled={!draft.body.trim()} className="btn-primary !h-9 !text-[13px] flex-1 justify-center">Open in Gmail <ExternalLink className="w-3.5 h-3.5" /></button>
-                        <button onClick={mailApp} disabled={!draft.body.trim()} className="btn-secondary !h-9 !text-[13px] flex-1 justify-center"><Mail className="w-3.5 h-3.5" /> Open in email app</button>
+                      <div className="px-3.5 py-3 border-t border-white/[0.06] space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <button onClick={() => send('gmail')} disabled={!draft.body.trim() || !!sending} className="btn-primary !h-9 !text-[13px] justify-center">
+                            {sending === 'gmail' && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Gmail <ExternalLink className="w-3.5 h-3.5" />
+                          </button>
+                          <button onClick={() => send('outlook')} disabled={!draft.body.trim() || !!sending} className="btn-secondary !h-9 !text-[13px] justify-center">
+                            {sending === 'outlook' && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Outlook <ExternalLink className="w-3.5 h-3.5" />
+                          </button>
+                          <button onClick={() => send('mailto')} disabled={!draft.body.trim() || !!sending} className="btn-secondary !h-9 !text-[13px] justify-center">
+                            {sending === 'mailto' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />} Other mail app
+                          </button>
+                        </div>
+                        <p className="text-[11.5px] text-[var(--text-5)]">
+                          Outlook opens a work or school account. Personal Outlook.com account?{' '}
+                          <button onClick={() => send('outlook', true)} disabled={!draft.body.trim() || !!sending} className="text-[var(--text-3)] hover:text-white underline underline-offset-2 disabled:opacity-40">Open in Outlook.com</button>
+                        </p>
                       </div>
                     </div>
                   </div>
