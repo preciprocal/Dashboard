@@ -83,14 +83,14 @@ const P = {
   rohan:   { name: "Rohan Sharma",   initials: "RS", portrait: "/interviewers/rohan-sharma.webp" },
   daniel:  { name: "Daniel Chen",    initials: "DC", portrait: "/interviewers/daniel-chen.webp", accent: "us" },
   michael: { name: "Michael Brooks", initials: "MB", portrait: "/interviewers/michael-brooks.webp", accent: "us" },
-  marcus:  { name: "Marcus Johnson", initials: "MJ", accent: "us" },
+  marcus:  { name: "Marcus Johnson", initials: "MJ", portrait: "/interviewers/marcus-johnson.webp", accent: "us" },
   // Juniors do not speak.
   jordan:  { name: "Jordan Hayes",   initials: "JH", portrait: "/interviewers/jordan-hayes.webp" },
   meera:   { name: "Meera Joshi",    initials: "MJ", portrait: "/interviewers/meera-joshi.webp" },
   kevin:   { name: "Kevin Zhang",    initials: "KZ", portrait: "/interviewers/kevin-zhang.webp" },
   ryan:    { name: "Ryan Cooper",    initials: "RC", portrait: "/interviewers/ryan-cooper.webp" },
-  aditya:  { name: "Aditya Nair",    initials: "AN" },
-  rahul:   { name: "Rahul Bose",     initials: "RB" },
+  aditya:  { name: "Aditya Nair",    initials: "AN", portrait: "/interviewers/aditya-nair.webp" },
+  rahul:   { name: "Rahul Bose",     initials: "RB", portrait: "/interviewers/rahul-bose.webp" },
 } satisfies Record<string, Persona>;
 
 /**
