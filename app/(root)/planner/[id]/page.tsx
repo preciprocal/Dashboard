@@ -11,6 +11,7 @@ import {
   Calendar, Target, MessageSquare, TrendingUp, Clock, Brain, CheckCircle2, ChevronRight,
 } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
+import ServiceFeedback from '@/components/ServiceFeedback';
 import AnimatedLoader from '@/components/loader/AnimatedLoader';
 import DayView from '@/components/planner/DayView';
 import TaskList from '@/components/planner/TaskList';
@@ -120,6 +121,8 @@ export default function PlanDetailPage() {
 
   return (
     <div className="space-y-4">
+      {/* Uses are counted when a plan is created (planner/create). */}
+      <ServiceFeedback serviceKey="planner" serviceName="Interview Planner" triggerAfterUses={2} />
       <PageHeader
         title={title}
         icon={Calendar}

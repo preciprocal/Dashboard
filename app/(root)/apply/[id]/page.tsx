@@ -17,6 +17,7 @@ import SaveStep from '@/components/apply/SaveStep';
 import PrepStep from '@/components/apply/PrepStep';
 import TrackerStep from '@/components/apply/TrackerStep';
 import AutoRun from '@/components/apply/AutoRun';
+import ServiceFeedback, { recordServiceUse } from '@/components/ServiceFeedback';
 import type { ApplyPack, TrackedApplication } from '@/lib/applications/pack';
 import type { ApplyStep, ApplyStepProps } from '@/components/apply/types';
 
@@ -78,6 +79,19 @@ export default function ApplyJobPage() {
     return j.pack as ApplyPack;
   }, [id]);
 
+  // One use = an application finished and saved to the tracker in this visit.
+  // The first pack seen is the baseline, so reopening an application that was
+  // saved before does not count again.
+  const savedBefore = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!pack) return;
+    if (savedBefore.current === null) { savedBefore.current = !!pack.savedToTrackerAt; return; }
+    if (!savedBefore.current && pack.savedToTrackerAt) {
+      savedBefore.current = true;
+      recordServiceUse('apply-flow', id);
+    }
+  }, [pack, id]);
+
   if (error) {
     return (
       <div className="glass-card p-10 text-center">
@@ -124,6 +138,7 @@ export default function ApplyJobPage() {
       </div>
 
       {auto && <AutoRun {...props} onBusy={setAutoBusy} />}
+      <ServiceFeedback serviceKey="apply-flow" serviceName="Apply with Preciprocal" triggerAfterUses={2} />
 
       <div key={step} className="prc-fade">
         {step === 'resume' && <TailorStep {...props} />}

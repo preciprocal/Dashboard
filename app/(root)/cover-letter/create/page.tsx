@@ -22,6 +22,7 @@ import { useUsageTracking } from '@/lib/hooks/useUsageTracking';
 import { isUnlimited } from '@/lib/config/usage-limits';
 import { SeeExampleButton } from '@/components/ServiceModal';
 import NextStepPrompt from '@/components/NextStepPrompt';
+import ServiceFeedback, { recordServiceUse } from '@/components/ServiceFeedback';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -329,6 +330,9 @@ export default function CoverLetterGeneratorPage() {
         setMetadata(data.metadata || null);
         setAuthenticity(data.authenticity || null);
         toast.success('Cover letter generated!');
+        // Counted before the survey flag so, when the star box is due, it wins
+        // the one-prompt slot instead of the longer survey.
+        recordServiceUse('cover-letter');
         await refetchUsage();
         setShowFeedback(true);
         setShowNextStep(true); // ← SHOW NEXT STEP
@@ -649,6 +653,7 @@ export default function CoverLetterGeneratorPage() {
         </>
       )}
 
+      <ServiceFeedback serviceKey="cover-letter" serviceName="Cover Letter Generator" triggerAfterUses={2} />
       <UsersFeedback
         page="cover-letter"
         forceOpen={showFeedback}

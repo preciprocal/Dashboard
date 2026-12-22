@@ -13,6 +13,7 @@ import {
 import { FormSection, Field } from '@/components/profile/FormKit';
 import Link from 'next/link';
 import UsersFeedback from '@/components/UserFeedback';
+import { recordServiceUse } from '@/components/ServiceFeedback';
 import { toast } from 'sonner';
 import { NotificationService } from '@/lib/services/notification-services';
 import { useUsageTracking } from '@/lib/hooks/useUsageTracking';
@@ -213,6 +214,8 @@ export default function CreatePlanPage() {
         );
       }
 
+      // The box itself opens on the plan page this redirects to.
+      recordServiceUse('planner');
       setShowFeedback(true);
       await new Promise(r => setTimeout(r, 400));
       router.push(`/planner/${data.planId}`);
@@ -328,7 +331,8 @@ export default function CreatePlanPage() {
           )}
         </FormSection>
 
-        <FormSection id="pl-focus" title="Focus areas" desc="Topics to put first. Leave empty and the plan picks them from the role.">
+        <FormSection id="pl-focus" title="Focus areas" desc="Topics to put first. Leave empty and the plan picks them from the role."
+>
           <div className="relative">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-5)]" />
             <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search topics, e.g. SQL or system design" className="field !pl-10 !pr-10" />

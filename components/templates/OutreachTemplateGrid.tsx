@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { Copy, Check, Search, X, ArrowRight, Sparkles, PenLine, CircleDollarSign } from 'lucide-react';
 import { LinkedInIcon, OutlookIcon } from '@/components/icons/BrandIcons';
+import { recordServiceUse } from '@/components/ServiceFeedback';
 import {
   OUTREACH_CATEGORIES,
   OUTREACH_TEMPLATES,
@@ -30,6 +31,8 @@ function OutreachCard({ t }: { t: OutreachTemplate }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(t.subject ? `Subject: ${t.subject}\n\n${t.body}` : t.body);
+      // One use per template, however many times it is copied.
+      recordServiceUse('outreach-templates', t.id);
       setCopied(true);
       toast.success(t.subject ? 'Email copied' : 'Message copied');
       setTimeout(() => setCopied(false), 1800);

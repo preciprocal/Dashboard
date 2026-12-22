@@ -7,6 +7,7 @@ import { CircleDollarSign } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import SalaryView from '@/components/salary/SalaryView';
 import { SeeExampleButton } from '@/components/ServiceModal';
+import ServiceFeedback from '@/components/ServiceFeedback';
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
 
@@ -26,6 +27,8 @@ export default async function SalaryPage({ searchParams }: { searchParams: Promi
         initialOffer={one(q.offer).slice(0, 40)}
         initialOcc={/^\d{2}-\d{4}$/.test(one(q.occ)) ? one(q.occ) : ''}
       />
+      {/* SalaryView counts a use for each lookup that returns pay data. */}
+      <ServiceFeedback serviceKey="market-pay" serviceName="Market Pay" triggerAfterUses={2} />
     </div>
   );
 }

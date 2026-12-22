@@ -24,6 +24,7 @@ import { useUsageTracking } from '@/lib/hooks/useUsageTracking';
 import { isUnlimited } from '@/lib/config/usage-limits';
 import { SeeExampleButton } from '@/components/ServiceModal';
 import NextStepPrompt from '@/components/NextStepPrompt'; // ← ADDED
+import ServiceFeedback, { recordServiceUse } from '@/components/ServiceFeedback';
 import FunnelDoctor from '@/components/outcomes/FunnelDoctor';
 import InboundEmailPanel from '@/components/outcomes/InboundEmailPanel';
 import FindContactsSheet from '@/components/job-tracker/FindContactsSheet';
@@ -546,6 +547,7 @@ export default function JobTrackerPage() {
       const res = await fetch('/api/job-tracker', { method: isEdit ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(isEdit ? { id: editingId, ...form } : form) });
       if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || 'Failed'); }
       toast.success(isEdit ? 'Application updated' : 'Application added');
+      recordServiceUse('job-tracker');
       if (!isEdit && user?.id) {
         await NotificationService.createNotification(user.id, 'planner', 'Application Tracked', `${form.jobTitle} at ${form.company} has been added to your job tracker.`, { actionUrl: '/job-tracker', actionLabel: 'View Tracker' });
         setShowFeedback(true);
@@ -561,6 +563,7 @@ export default function JobTrackerPage() {
     try {
       const res = await fetch('/api/job-tracker', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status }) });
       if (!res.ok) throw new Error('Failed');
+      recordServiceUse('job-tracker');
       if (user?.id && app) {
         const milestones: Partial<Record<AppStatus, { title: string; message: string; type: 'interview' | 'achievement' | 'planner' }>> = {
           'phone-screen': { type: 'interview', title: 'Phone Screen Scheduled', message: `You advanced to phone screen for ${app.jobTitle} at ${app.company}!` },
@@ -743,6 +746,9 @@ export default function JobTrackerPage() {
         )}
       </div>
 
+      {/* 3 uses, not 2: adding and moving applications is quick, so wait until
+          the tracker has been used for real before asking. */}
+      <ServiceFeedback serviceKey="job-tracker" serviceName="Job Tracker" triggerAfterUses={3} />
       <UsersFeedback page="job-tracker" forceOpen={showFeedback} onClose={() => setShowFeedback(false)} />
     </>
   );

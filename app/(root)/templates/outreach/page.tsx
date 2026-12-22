@@ -15,6 +15,7 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { Copy, Check, Search, X, Send, Sparkles, Lightbulb, ArrowLeft, BookOpen, CircleDollarSign } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
+import ServiceFeedback, { recordServiceUse } from '@/components/ServiceFeedback';
 import { LinkedInIcon, OutlookIcon } from '@/components/icons/BrandIcons';
 import {
   OUTREACH_CATEGORIES,
@@ -45,11 +46,13 @@ function ChannelIcon({ channel, className = 'w-4 h-4' }: { channel: OutreachChan
   return channel === 'linkedin' ? <LinkedInIcon className={className} /> : <OutlookIcon className={className.replace('w-3.5 h-3.5', 'w-[18px] h-[18px]').replace('w-4 h-4', 'w-5 h-5')} />;
 }
 
-function CopyButton({ text, label, primary = false }: { text: string; label: string; primary?: boolean }) {
+function CopyButton({ text, label, primary = false, templateId }: { text: string; label: string; primary?: boolean; templateId: string }) {
   const [done, setDone] = useState(false);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
+      // One use per template, however many times it is copied.
+      recordServiceUse('outreach-templates', templateId);
       setDone(true);
       toast.success(`${label} copied`);
       setTimeout(() => setDone(false), 1800);
@@ -115,8 +118,8 @@ function TemplateDetail({ t, onBack }: { t: OutreachTemplate; onBack: () => void
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <CopyButton text={full} label={t.subject ? 'Email' : 'Message'} primary />
-          {t.subject && <CopyButton text={t.subject} label="Subject" />}
+          <CopyButton text={full} label={t.subject ? 'Email' : 'Message'} primary templateId={t.id} />
+          {t.subject && <CopyButton text={t.subject} label="Subject" templateId={t.id} />}
           <Link href="/career-tools?tool=outreach" className="btn-secondary">
             <Sparkles /> Personalise with AI
           </Link>
@@ -195,6 +198,7 @@ export default function OutreachTemplatesPage() {
 
   return (
     <div className="space-y-4 pt-4 pb-12">
+      <ServiceFeedback serviceKey="outreach-templates" serviceName="Outreach Templates" triggerAfterUses={2} />
       <PageHeader
         title="Outreach Templates"
         description={`${OUTREACH_TEMPLATES.length} ready-to-send emails and LinkedIn messages for every stage of your search`}

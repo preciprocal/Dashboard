@@ -28,6 +28,7 @@ import { Field } from '@/components/profile/FormKit';
 import { LinkedInIcon, OutlookIcon } from '@/components/icons/BrandIcons';
 import { OUTREACH_TEMPLATES } from '@/lib/outreach/templates';
 import NextStepPrompt from '@/components/NextStepPrompt';
+import ServiceFeedback, { recordServiceUse } from '@/components/ServiceFeedback';
 
 // Types
 
@@ -690,6 +691,7 @@ export default function CareerToolsPage() {
       if (!res.ok) { const e = await res.json().catch(() => ({ error: 'Request failed' })); throw new Error(e.error || `HTTP ${res.status}`); }
       const result = (await res.json()).data as LinkedInResult;
       setLiResult(result);
+      recordServiceUse('linkedin-review');
       await refetchUsage();
       setShowFeedback(true);
       setLiNextStep(true);
@@ -723,6 +725,7 @@ export default function CareerToolsPage() {
       if (!res.ok) { const e = await res.json().catch(() => ({ error: 'Request failed' })); throw new Error(e.error || `HTTP ${res.status}`); }
       const result = (await res.json()).data as OutreachResult;
       setOrResult(result);
+      recordServiceUse('cold-outreach');
       await refetchUsage();
       setShowFeedback(true);
       setOrNextStep(true);
@@ -799,6 +802,9 @@ export default function CareerToolsPage() {
         </div>
       </div>
 
+      {/* Both tools live here; the shared one-prompt slot keeps it to one box. */}
+      <ServiceFeedback serviceKey="linkedin-review" serviceName="LinkedIn Profile Review" triggerAfterUses={2} />
+      <ServiceFeedback serviceKey="cold-outreach" serviceName="Cold Outreach" triggerAfterUses={2} />
       {showFeedback && <UsersFeedback page="career-tools" forceOpen onClose={() => setShowFeedback(false)} />}
     </div>
   );

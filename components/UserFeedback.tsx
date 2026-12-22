@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useSupabaseUser } from '@/lib/hooks/useSupabaseUser';
+import { claimFeedbackPrompt } from '@/components/ServiceFeedback';
 import {
   MessageSquarePlus, Star, ChevronRight, CheckCircle2,
   Loader2, Zap, BarChart3, FileText, Headphones, AlertCircle,
@@ -411,6 +412,10 @@ export default function UsersFeedback({
   // Step 3
   const [freeText, setFreeText] = useState("");
 
+  // Read through a ref: pages pass an inline arrow, which must not re-run the fetch.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+
   // Opens only when the page asks for it (forceOpen), which pages do after
   // someone has actually used the feature. It used to also open itself four
   // seconds after any visit, so a brand-new user was asked to rate a cover
@@ -420,7 +425,13 @@ export default function UsersFeedback({
     let live = true;
     fetch(`/api/userfeedback?page=${encodeURIComponent(page)}`)
       .then(r => r.json())
-      .then(({ alreadySubmitted }: { alreadySubmitted?: boolean }) => { if (live && !alreadySubmitted) setIsOpen(true); })
+      .then(({ alreadySubmitted }: { alreadySubmitted?: boolean }) => {
+        if (!live || alreadySubmitted) return;
+        // A star-rating box already showed on this page load: skip the survey
+        // this time (and reset the page's flag so a later use can ask again).
+        if (!claimFeedbackPrompt(`survey:${page}`)) { onCloseRef.current?.(); return; }
+        setIsOpen(true);
+      })
       .catch(() => { /* no feedback prompt is better than a broken one */ });
     return () => { live = false; };
   }, [forceOpen, user, page]);

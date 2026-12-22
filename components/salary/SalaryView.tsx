@@ -17,6 +17,7 @@ import { COMMON_OCCUPATIONS } from '@/lib/salary/occupations';
 import { formatUsd, offerPosition, parseOffer } from '@/lib/salary/position';
 import type { SalaryResponse, SalaryOccupation } from '@/lib/salary/lookup';
 import InfoTip from '@/components/ui/info-tip';
+import { recordServiceUse } from '@/components/ServiceFeedback';
 import type { SavedSalarySearch } from '@/app/api/salary/searches/route';
 
 export const OEWS_TABLES_URL = 'https://www.bls.gov/oes/tables.htm';
@@ -88,6 +89,8 @@ export default function SalaryView({ initialTitle = '', initialLocation = '', in
       // A search that found figures is kept, with the figures it showed.
       const r = body as SalaryResponse;
       if (r.status === 'ok') {
+        // Keyed by the search, so narrowing it to another occupation is not a second use.
+        recordServiceUse('market-pay', `${opts.title.trim().toLowerCase()}|${opts.location.trim().toLowerCase()}`);
         remember({ title: opts.title.trim() || r.occupation.title, location: opts.location.trim(), occ: opts.occ ?? null, occTitle: r.occupation.title, area: r.area.name, median: r.wages.p50 });
       }
       // Keep the URL shareable without adding a history entry per search.

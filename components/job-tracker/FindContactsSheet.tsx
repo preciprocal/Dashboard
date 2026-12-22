@@ -19,6 +19,7 @@ import { ArrowLeft, Check, Copy, ExternalLink, Eye, Globe, Link2, Linkedin, Load
 import { CompanyLogo } from '@/components/jobs/CompanyLogo';
 import AutoTextarea from '@/components/ui/auto-textarea';
 import SaveToContactsButton from '@/components/contacts/SaveToContactsButton';
+import ServiceFeedback, { recordServiceUse } from '@/components/ServiceFeedback';
 import { gmailComposeUrl, linkStatus, mailtoUrl, outlookComposeUrl, withResumeLink, type OutreachLink, type SendChannel } from '@/lib/outreach/compose';
 
 export interface FoundContact {
@@ -120,7 +121,7 @@ export default function FindContactsSheet({ app, logoDomain, searchesLeft, onClo
       setDrafts(Object.fromEntries(list.map(c => [c.email, { subject, body: c.generatedEmail ?? '' }])));
       setState(list.length ? 'done' : 'error');
       if (!list.length) setError(`No public work emails turned up for ${data.domain || app.company}. If the company uses another domain, search that instead.`);
-      if (list.length) { setActive(0); await onSearched?.(); }
+      if (list.length) { setActive(0); recordServiceUse('find-contacts'); await onSearched?.(); }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not look up contacts. Please try again.');
       setState('error');
@@ -442,6 +443,8 @@ export default function FindContactsSheet({ app, logoDomain, searchesLeft, onClo
           </div>
         )}
       </aside>
+      {/* Inside the sheet's layer, so the box is not hidden behind it. */}
+      <ServiceFeedback serviceKey="find-contacts" serviceName="Find Contacts" triggerAfterUses={2} />
     </div>,
     document.body,
   );

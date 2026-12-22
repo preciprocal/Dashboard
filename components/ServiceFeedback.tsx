@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { X, Star, Send, CheckCircle2, MessageSquare, Sparkles } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -27,9 +27,10 @@ interface FeedbackData {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
+// Shared by every feature, so keep these generic (no resume or interview wording).
 const QUICK_TAGS: Record<string, string[]> = {
-  positive: ["Easy to use", "Saved me time", "Very accurate", "Loved the UI", "Great feedback"],
-  negative: ["Confusing UI", "Too slow", "Inaccurate results", "Missing features", "Needs improvement"],
+  positive: ["Easy to use", "Saved me time", "Super helpful", "Accurate", "Clean design"],
+  negative: ["Confusing", "Too slow", "Not accurate", "Missing something", "Buggy"],
 };
 
 const STORAGE_KEY = (key: string) => `preciprocal_usage_${key}`;
@@ -39,6 +40,28 @@ const SNOOZE_KEY = (key: string) => `preciprocal_feedback_snooze_${key}`;
 const SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 // recordServiceUse() fires this so a mounted <ServiceFeedback> re-checks the count.
 const USE_EVENT = "preciprocal:service-use";
+// Ids already counted for a service, so revisiting the same result is not a new use.
+const SEEN_KEY = (key: string) => `preciprocal_usage_seen_${key}`;
+const SEEN_MAX = 100;
+
+// ─── One prompt per page load ─────────────────────────────────────────────────
+// Several features can be due on the same page (Career Tools has two), and the
+// longer UsersFeedback survey lives on some of the same pages. Whoever claims
+// first is the only feedback prompt shown until the next full page load, so
+// students never get two boxes stacked on top of each other.
+let promptOwner: string | null = null;
+
+/** True if `owner` may open a feedback prompt now (it claims the slot). */
+export function claimFeedbackPrompt(owner: string): boolean {
+  if (promptOwner && promptOwner !== owner) return false;
+  promptOwner = owner;
+  return true;
+}
+
+/** Gives the slot back, for a prompt that claimed it but never opened. */
+export function releaseFeedbackPrompt(owner: string) {
+  if (promptOwner === owner) promptOwner = null;
+}
 
 function readStore(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -67,7 +90,9 @@ export function useServiceFeedback(serviceKey: string, triggerAfterUses = 2) {
     if (readStore(FEEDBACK_DONE_KEY(serviceKey))) return;
     const count = parseInt(readStore(STORAGE_KEY(serviceKey)) || "0", 10) || 0;
     writeStore(STORAGE_KEY(serviceKey), String(count + 1));
-    if (isDue(serviceKey, triggerAfterUses)) setTimeout(() => setShowFeedback(true), 1200);
+    if (isDue(serviceKey, triggerAfterUses) && claimFeedbackPrompt(`service:${serviceKey}`)) {
+      setTimeout(() => setShowFeedback(true), 1200);
+    }
   }, [serviceKey, triggerAfterUses]);
 
   // Pages count a use with recordServiceUse(), which only bumps the stored
@@ -75,17 +100,26 @@ export function useServiceFeedback(serviceKey: string, triggerAfterUses = 2) {
   // opened. Check on mount and whenever a use is recorded.
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const owner = `service:${serviceKey}`;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let opened = false;
     const check = () => {
-      if (!isDue(serviceKey, triggerAfterUses)) return;
+      // Claimed right away (not when the timer fires) so another prompt that
+      // reacts to the same action cannot slip in during the delay.
+      if (!isDue(serviceKey, triggerAfterUses) || !claimFeedbackPrompt(owner)) return;
       clearTimeout(timer);
       // Small delay so the service result renders first
-      timer = setTimeout(() => setShowFeedback(true), 1200);
+      timer = setTimeout(() => { opened = true; setShowFeedback(true); }, 1200);
     };
     check();
     const onUse = (e: Event) => { if ((e as CustomEvent<string>).detail === serviceKey) check(); };
     window.addEventListener(USE_EVENT, onUse);
-    return () => { clearTimeout(timer); window.removeEventListener(USE_EVENT, onUse); };
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener(USE_EVENT, onUse);
+      // Left the page before the box appeared: let another prompt have the slot.
+      if (!opened) releaseFeedbackPrompt(owner);
+    };
   }, [serviceKey, triggerAfterUses]);
 
   const dismissFeedback = useCallback(() => {
@@ -478,10 +512,34 @@ export default function ServiceFeedback({
 // Call this at the END of a successful service action (after API response)
 // Example: recordServiceUse("resume-analyzer")
 
-export function recordServiceUse(serviceKey: string) {
+// Pass `onceFor` (an interview id, a plan id...) when the same result can be
+// opened again, so only the first time it is shown counts as a use.
+
+export function recordServiceUse(serviceKey: string, onceFor?: string) {
   if (typeof window === "undefined") return;
   if (readStore(FEEDBACK_DONE_KEY(serviceKey))) return; // don't track after feedback is given
+  if (onceFor) {
+    let seen: string[] = [];
+    try { seen = JSON.parse(readStore(SEEN_KEY(serviceKey)) || "[]"); } catch { seen = []; }
+    if (!Array.isArray(seen)) seen = [];
+    if (seen.includes(onceFor)) return;
+    writeStore(SEEN_KEY(serviceKey), JSON.stringify([...seen, onceFor].slice(-SEEN_MAX)));
+  }
   const count = parseInt(readStore(STORAGE_KEY(serviceKey)) || "0", 10) || 0;
   writeStore(STORAGE_KEY(serviceKey), String(count + 1));
   window.dispatchEvent(new CustomEvent(USE_EVENT, { detail: serviceKey }));
+}
+
+/**
+ * Counts one use when it mounts, for server-rendered result pages that cannot
+ * call recordServiceUse() themselves. Renders nothing.
+ */
+export function ServiceUseRecorder({ serviceKey, onceFor }: { serviceKey: string; onceFor?: string }) {
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current) return;
+    done.current = true;
+    recordServiceUse(serviceKey, onceFor);
+  }, [serviceKey, onceFor]);
+  return null;
 }

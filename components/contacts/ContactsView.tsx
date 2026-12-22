@@ -20,6 +20,7 @@ import { Avatar, FollowUpText, RelationshipText, StatusDot, StatusPill } from '.
 import ContactDrawer from './ContactDrawer';
 import ContactFormModal from './ContactFormModal';
 import ContactKpis from './ContactKpis';
+import { recordServiceUse } from '@/components/ServiceFeedback';
 
 type View = 'list' | 'pipeline';
 
@@ -124,7 +125,7 @@ export default function ContactsView() {
     const wasEdit = !!form?.contact;
     setForm(null);
     if (wasEdit) { setDrawerVersion(v => v + 1); onChanged(c); }
-    else { setContacts(list => [c, ...list]); setOpenContact(c); void refresh(); }
+    else { setContacts(list => [c, ...list]); setOpenContact(c); recordServiceUse('contacts'); void refresh(); }
   };
 
   const clearFilters = () => { setSearch(''); setStatus(''); setRelationship(''); setCompany(''); setDueOnly(false); };

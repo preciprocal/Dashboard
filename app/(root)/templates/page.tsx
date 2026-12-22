@@ -3,6 +3,7 @@
 import { Breadcrumbs, crumbsFor } from '@/components/PageHeader';
 import { BookOpen, Send, Code2, Users, Layers, MessagesSquare, ArrowRight, LayoutGrid } from 'lucide-react';
 import FeatureEmpty from '@/components/ui/feature-empty';
+import ServiceFeedback from '@/components/ServiceFeedback';
 
 import React, { useState, useMemo, useEffect } from "react";
 import { useRouter } from 'next/navigation';
@@ -311,6 +312,8 @@ export default function TemplatesPage() {
 
   return (
     <div className="space-y-5 px-4 sm:px-0 pt-4 pb-12">
+      {/* Copying an outreach template is counted in OutreachTemplateGrid. */}
+      <ServiceFeedback serviceKey="outreach-templates" serviceName="Outreach Templates" triggerAfterUses={2} />
 
       {/* ── Header ── */}
       <header>

@@ -11,6 +11,7 @@ import { CheckCircle, HelpCircle, Target, ArrowLeft, Plus, Video } from "lucide-
 import PageHeader from "@/components/PageHeader";
 import RetakeButton from "@/components/interview/RetakeButton";
 import NextStepPrompt from "@/components/NextStepPrompt";
+import ServiceFeedback, { ServiceUseRecorder } from "@/components/ServiceFeedback";
 import TranscriptReview from "@/components/interview/TranscriptReview";
 import JournalSyncButton from "@/components/interview/JournalSyncButton";
 import { loadInterviewForReview } from "@/lib/interview/transcript-review";
@@ -282,6 +283,11 @@ export default async function InterviewFeedbackPage({ params }: Props) {
 
       {/* Annotated transcript */}
       <TranscriptReview interviewId={id} turns={transcriptTurns} />
+
+      {/* A finished interview with its feedback is one use; counted once per
+          interview, so reopening this page later does not count again. */}
+      <ServiceUseRecorder serviceKey="mock-interview" onceFor={id} />
+      <ServiceFeedback serviceKey="mock-interview" serviceName="Mock Interview" triggerAfterUses={1} />
 
       <NextStepPrompt
         trigger="interview_feedback"

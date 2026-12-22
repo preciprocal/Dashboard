@@ -29,6 +29,7 @@ import { FormSection } from '@/components/profile/FormKit';
 import FeatureEmpty from '@/components/ui/feature-empty';
 import AutoTextarea from '@/components/ui/auto-textarea';
 import NextStepPrompt from '@/components/NextStepPrompt'; // ← NEW
+import ServiceFeedback, { recordServiceUse } from '@/components/ServiceFeedback';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -705,6 +706,7 @@ export default function InterviewDebriefPage() {
         });
         if (!res.ok) throw new Error('Save failed');
         toast.success('Debrief saved to your journal');
+        recordServiceUse('interview-journal');
         await refetchUsage();
 
         const msgs: Record<InterviewOutcome, string> = {
@@ -1233,6 +1235,7 @@ export default function InterviewDebriefPage() {
         </>
       )}
 
+      <ServiceFeedback serviceKey="interview-journal" serviceName="Interview Journal" triggerAfterUses={2} />
       <UsersFeedback
         page="debrief"
         forceOpen={showFeedback}
