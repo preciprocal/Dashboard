@@ -34,6 +34,27 @@ const QUICK_TAGS: Record<string, string[]> = {
 
 const STORAGE_KEY = (key: string) => `preciprocal_usage_${key}`;
 const FEEDBACK_DONE_KEY = (key: string) => `preciprocal_feedback_done_${key}`;
+// Closing the box without rating snoozes it, so it does not reappear on every visit.
+const SNOOZE_KEY = (key: string) => `preciprocal_feedback_snooze_${key}`;
+const SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
+// recordServiceUse() fires this so a mounted <ServiceFeedback> re-checks the count.
+const USE_EVENT = "preciprocal:service-use";
+
+function readStore(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function writeStore(key: string, value: string) {
+  try { localStorage.setItem(key, value); } catch { /* private mode: no prompt, no error */ }
+}
+
+/** True when this service has been used enough times and the user has not rated or snoozed it. */
+function isDue(serviceKey: string, triggerAfterUses: number): boolean {
+  if (readStore(FEEDBACK_DONE_KEY(serviceKey))) return false;
+  const snoozed = Number(readStore(SNOOZE_KEY(serviceKey)) || 0);
+  if (snoozed && Date.now() - snoozed < SNOOZE_MS) return false;
+  const count = parseInt(readStore(STORAGE_KEY(serviceKey)) || "0", 10) || 0;
+  return count >= triggerAfterUses;
+}
 
 // ─── Hook: track service uses ─────────────────────────────────────────────────
 
@@ -42,29 +63,39 @@ export function useServiceFeedback(serviceKey: string, triggerAfterUses = 2) {
 
   const recordUse = useCallback(() => {
     if (typeof window === "undefined") return;
-
     // Already submitted feedback for this service - don't nag again
-    const done = localStorage.getItem(FEEDBACK_DONE_KEY(serviceKey));
-    if (done) return;
+    if (readStore(FEEDBACK_DONE_KEY(serviceKey))) return;
+    const count = parseInt(readStore(STORAGE_KEY(serviceKey)) || "0", 10) || 0;
+    writeStore(STORAGE_KEY(serviceKey), String(count + 1));
+    if (isDue(serviceKey, triggerAfterUses)) setTimeout(() => setShowFeedback(true), 1200);
+  }, [serviceKey, triggerAfterUses]);
 
-    const raw = localStorage.getItem(STORAGE_KEY(serviceKey));
-    const count = raw ? parseInt(raw, 10) : 0;
-    const next = count + 1;
-    localStorage.setItem(STORAGE_KEY(serviceKey), String(next));
-
-    if (next >= triggerAfterUses) {
+  // Pages count a use with recordServiceUse(), which only bumps the stored
+  // count. Before this check nothing ever read it back, so the box never
+  // opened. Check on mount and whenever a use is recorded.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      if (!isDue(serviceKey, triggerAfterUses)) return;
+      clearTimeout(timer);
       // Small delay so the service result renders first
-      setTimeout(() => setShowFeedback(true), 1200);
-    }
+      timer = setTimeout(() => setShowFeedback(true), 1200);
+    };
+    check();
+    const onUse = (e: Event) => { if ((e as CustomEvent<string>).detail === serviceKey) check(); };
+    window.addEventListener(USE_EVENT, onUse);
+    return () => { clearTimeout(timer); window.removeEventListener(USE_EVENT, onUse); };
   }, [serviceKey, triggerAfterUses]);
 
   const dismissFeedback = useCallback(() => {
+    writeStore(SNOOZE_KEY(serviceKey), String(Date.now()));
     setShowFeedback(false);
-  }, []);
+  }, [serviceKey]);
 
   const markDone = useCallback(() => {
     if (typeof window === "undefined") return;
-    localStorage.setItem(FEEDBACK_DONE_KEY(serviceKey), "true");
+    writeStore(FEEDBACK_DONE_KEY(serviceKey), "true");
     setShowFeedback(false);
   }, [serviceKey]);
 
@@ -449,10 +480,8 @@ export default function ServiceFeedback({
 
 export function recordServiceUse(serviceKey: string) {
   if (typeof window === "undefined") return;
-  const done = localStorage.getItem(FEEDBACK_DONE_KEY(serviceKey));
-  if (done) return; // don't track after feedback is given
-
-  const raw = localStorage.getItem(STORAGE_KEY(serviceKey));
-  const count = raw ? parseInt(raw, 10) : 0;
-  localStorage.setItem(STORAGE_KEY(serviceKey), String(count + 1));
+  if (readStore(FEEDBACK_DONE_KEY(serviceKey))) return; // don't track after feedback is given
+  const count = parseInt(readStore(STORAGE_KEY(serviceKey)) || "0", 10) || 0;
+  writeStore(STORAGE_KEY(serviceKey), String(count + 1));
+  window.dispatchEvent(new CustomEvent(USE_EVENT, { detail: serviceKey }));
 }
