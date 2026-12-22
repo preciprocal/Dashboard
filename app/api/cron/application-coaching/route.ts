@@ -9,8 +9,9 @@
 //     matters most leads (KIND_PRIORITY) and the rest get a sentence.
 //   - "You applied" emails at most once a week. Someone applying daily should
 //     not hear from us daily about it.
-//   - On a weekly-digest morning, low-stakes news (applied, rejected, ghosted,
-//     check-ins) waits a day so nobody gets two emails from us at breakfast.
+//   - On a weekly-digest morning, or the morning someone got the first
+//     feedback email, low-stakes news (applied, rejected, ghosted, check-ins)
+//     waits a day so nobody gets two emails from us at breakfast.
 //     Interviews and offers do not wait: they are time-sensitive.
 //   - Events older than four days are dropped rather than sent late. Coaching
 //     for a phone screen that already happened is noise.
@@ -199,6 +200,16 @@ export async function GET(req: NextRequest) {
       .in('user_id', userIds);
     const profileOf = new Map((profiles ?? []).map(p => [p.user_id as string, p]));
 
+    // Someone who got the first feedback email (app/api/cron/first-feedback,
+    // two hours earlier) this morning is treated like a digest morning below.
+    const { data: feedbackRows } = await supabaseAdmin
+      .from('email_sends')
+      .select('user_id')
+      .eq('email_type', 'first_feedback')
+      .gte('sent_at', iso(now - 12 * HOUR_MS))
+      .in('user_id', userIds);
+    const feedbackThisMorning = new Set((feedbackRows ?? []).map(r => r.user_id as string));
+
     for (const userId of userIds) {
       tally.users += 1;
       const events = eventsByUser.get(userId) ?? [];
@@ -273,7 +284,8 @@ export async function GET(req: NextRequest) {
         }
 
         const digestAt = profile.weekly_digest_sent_at as string | null;
-        if (digestAt && digestAt > iso(now - 12 * HOUR_MS) && DEFERRABLE.includes(kind)) {
+        const emailedThisMorning = (digestAt && digestAt > iso(now - 12 * HOUR_MS)) || feedbackThisMorning.has(userId);
+        if (emailedThisMorning && DEFERRABLE.includes(kind)) {
           // Left unprocessed on purpose: tomorrow's run picks them up.
           tally.deferred += 1;
           continue;

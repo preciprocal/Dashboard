@@ -30,6 +30,7 @@ export type EmailType =
   | 'billing_payment_failed'
   | 'billing_action_required'
   | 'billing_card_expiring'
+  | 'first_feedback'
   | `activation_${string}`
   | `coaching_${string}`
   | `product_update_${string}`;

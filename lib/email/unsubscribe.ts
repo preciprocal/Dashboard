@@ -11,6 +11,7 @@
 //   supportReplies  the email copy of a staff reply (the in-app notification
 //                   is still written, so nothing is lost)
 //   activation      the Monday next-step emails after signup
+//                   and the one-time first feedback email
 //   coaching        the emails about each stage of a tracked application
 //   all             every optional email at once, plus product updates
 //

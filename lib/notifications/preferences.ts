@@ -20,7 +20,8 @@
 //   weeklyDigest    profiles.weekly_digest_opt_out (inverted)
 //                   read by app/api/cron/weekly-digest
 //   activation      profiles.activation_email_opt_out (inverted)
-//                   read by app/api/cron/activation-email
+//                   read by app/api/cron/activation-email and
+//                   app/api/cron/first-feedback
 //   coaching        profiles.application_email_opt_out (inverted)
 //                   read by app/api/cron/application-coaching
 //   jobAlerts       user_settings.settings.notifications.jobAlerts

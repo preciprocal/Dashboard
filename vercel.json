@@ -15,6 +15,10 @@
       "schedule": "0 15 * * 2"
     },
     {
+      "path": "/api/cron/first-feedback",
+      "schedule": "0 13 * * *"
+    },
+    {
       "path": "/api/cron/application-coaching",
       "schedule": "0 15 * * *"
     },

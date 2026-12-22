@@ -19,7 +19,8 @@
 //     enforced again by claim_activation_email in migration 0043)
 //   - did not get the weekly digest in the last day and a half: it goes out
 //     on Monday mornings and this on Tuesday, and two emails from us on
-//     consecutive mornings is the fastest way to lose both
+//     consecutive mornings is the fastest way to lose both. The same goes
+//     for the one-time first feedback email (app/api/cron/first-feedback)
 import { NextRequest, NextResponse } from 'next/server';
 import { timingSafeEqual } from 'crypto';
 import { supabaseAdmin } from '@/supabase/admin';
@@ -171,6 +172,12 @@ export async function GET(req: NextRequest) {
       try {
         const digestAt = profile.weekly_digest_sent_at as string | null;
         if (digestAt && digestAt >= digestToday) { skippedDigest += 1; continue; }
+        // Same reasoning for the one-time feedback email (first-feedback cron).
+        const { data: feedback } = await supabaseAdmin
+          .from('email_sends').select('resend_id')
+          .eq('user_id', userId).eq('email_type', 'first_feedback').gte('sent_at', digestToday)
+          .limit(1).maybeSingle();
+        if (feedback) { skippedDigest += 1; continue; }
 
         const activity = await readActivity(userId);
         if (activity.lastActiveAt && activity.lastActiveAt >= quietSince) { skippedActive += 1; continue; }
