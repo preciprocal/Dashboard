@@ -23,6 +23,7 @@ import { SITE } from '@/lib/seo';
 import { renderEmail, renderText, escapeHtml, firstName } from '@/lib/email/layout';
 import { canSend } from '@/lib/notifications/preferences';
 import { recordEmailSend } from '@/lib/email/track';
+import { supersedePendingSupportDrafts } from '@/lib/ai/support-agent';
 import {
   unsubscribeUrl,
   unsubscribeHeaders,
@@ -122,6 +123,9 @@ export async function POST(request: NextRequest) {
       is_staff: true,
     });
     if (replyError) throw replyError;
+    // Answered by email: a pending AI draft (lib/ai/support-agent.ts) for this
+    // ticket now replies to a message the team has already handled.
+    await supersedePendingSupportDrafts(ticketId);
 
     // ── Ticket meta is maintained by a trigger ───────────────────────────────
     //

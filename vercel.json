@@ -19,6 +19,10 @@
       "schedule": "0 13 * * *"
     },
     {
+      "path": "/api/cron/ai-lifecycle",
+      "schedule": "0 11 * * *"
+    },
+    {
       "path": "/api/cron/application-coaching",
       "schedule": "0 15 * * *"
     },

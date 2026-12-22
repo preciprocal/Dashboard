@@ -8,12 +8,16 @@
 // and ticket come from the database, never from the request body, so nobody
 // can send the admin inbox a support email in someone else's name.
 
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
+import { draftSupportReply } from '@/lib/ai/support-agent';
 import { Resend } from 'resend';
 import { getAuthedUser } from '@/lib/auth/verify-request';
 import { supabaseAdmin } from '@/supabase/admin';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
+
+// Room for the AI draft reply written in after() below.
+export const maxDuration = 60;
 
 function escapeHtml(str: string): string {
   return (str ?? '')
@@ -42,6 +46,10 @@ export async function POST(request: NextRequest) {
     if (!ticket || ticket.user_id !== authed.supabaseUserId) {
       return NextResponse.json({ error: 'Ticket not found' }, { status: 404 });
     }
+    // The user's message is already saved (the Help page inserts it before
+    // calling here). Draft the next reply for the team to review in the ERP,
+    // after the response; it supersedes any older pending draft and sends nothing.
+    after(() => draftSupportReply(ticketId, 'user_message'));
     const ticketSubject = String(ticket.subject ?? 'Support ticket');
     const userName = String(profile?.name ?? 'User');
     const userEmail = String(profile?.email ?? authed.email ?? '');

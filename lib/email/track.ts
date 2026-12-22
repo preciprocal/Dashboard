@@ -31,6 +31,8 @@ export type EmailType =
   | 'billing_action_required'
   | 'billing_card_expiring'
   | 'first_feedback'
+  /** A lifecycle email drafted by AI and approved in the ERP (lib/email/ai-lifecycle.ts). */
+  | 'ai_lifecycle'
   | `activation_${string}`
   | `coaching_${string}`
   | `product_update_${string}`;

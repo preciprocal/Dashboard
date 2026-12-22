@@ -42,7 +42,9 @@ export async function createMessage(params: CreateParams): Promise<Anthropic.Mes
     max_tokens: Math.ceil(rest.max_tokens * 1.5),
     model: FAST_MODEL,
     thinking: { type: 'between_tools' },
-    output_config: { effort: 'low' },
+    // A caller's output_config (a JSON schema in `format`) is kept; only the
+    // effort is fixed here.
+    output_config: { ...rest.output_config, effort: 'low' },
   } as unknown as Anthropic.MessageCreateParamsNonStreaming;
   const response = await anthropic.messages.create(fast);
   if ((response.stop_reason as string) !== 'refusal') return response;

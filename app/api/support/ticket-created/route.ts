@@ -10,7 +10,8 @@
 // it must be new, so the route can only ever confirm a ticket the caller has
 // just opened.
 import { recordAccountEvent } from '@/lib/account-events';
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
+import { draftSupportReply } from '@/lib/ai/support-agent';
 import { Resend } from 'resend';
 import { z } from 'zod';
 import { getAuthedUser } from '@/lib/auth/verify-request';
@@ -20,6 +21,9 @@ import { renderEmail, renderText, firstName } from '@/lib/email/layout';
 import { recordEmailSend } from '@/lib/email/track';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
+
+// Room for the AI draft reply written in after() below.
+export const maxDuration = 60;
 
 /** Older than this and the ticket is not "just opened": refuse, so the route cannot be replayed. */
 const FRESH_TICKET_MS = 10 * 60 * 1000;
@@ -67,6 +71,9 @@ export async function POST(request: NextRequest) {
     if (Date.now() - new Date(row.created_at as string).getTime() > FRESH_TICKET_MS) {
       return NextResponse.json({ error: 'Ticket is not new' }, { status: 409 });
     }
+    // A draft reply for the team to review in the ERP (lib/ai/support-agent.ts).
+    // After the response, so the user never waits on it; it sends nothing.
+    after(() => draftSupportReply(ticketId, 'ticket_created'));
     // Account closure arrives as a ticket (Settings > Danger zone); the
     // account's own history should show it was asked for, and when.
     if (row.category === 'account' && row.subject === 'Account closure request') {
