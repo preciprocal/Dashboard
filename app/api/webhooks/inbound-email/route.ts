@@ -15,12 +15,17 @@
 // Rejects everything until the secret is set: this endpoint changes users'
 // application statuses, so an unsigned one would let anyone rewrite them.
 //
+// Replies to Francesca's emails arrive here too, addressed to
+// EMAIL_REPLY_CAPTURE_ADDRESS. They are saved for the ERP and forwarded to her
+// inbox (lib/email/replies.ts) instead of being read as a job email.
+//
 // Resend sends every received email to every email.received webhook on the
 // account, including mail for support@ (app/api/support/inbound-email). Mail
 // not addressed to one of our tokens is acknowledged and ignored.
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySvix } from '@/lib/webhooks/svix';
 import { processInboundEmail } from '@/lib/inbound/process';
+import { captureReply, isReplyCapture } from '@/lib/email/replies';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -46,6 +51,18 @@ export async function POST(req: NextRequest) {
 
   // received_for holds the original address when mail reaches us forwarded.
   const recipients = [...(event.data.received_for ?? []), ...(event.data.to ?? []), ...(event.data.cc ?? [])];
+
+  if (isReplyCapture(recipients)) {
+    try {
+      const result = await captureReply(event.data.email_id);
+      // Not forwarded yet: 500 so Svix retries; the saved row is reused.
+      if (!result.forwarded) return NextResponse.json({ error: 'Saved, not forwarded' }, { status: 500 });
+      return NextResponse.json({ ok: true, reply: result.status });
+    } catch (err) {
+      console.error('❌ reply capture failed:', err);
+      return NextResponse.json({ error: 'Not processed' }, { status: 500 });
+    }
+  }
 
   try {
     const result = await processInboundEmail(event.data.email_id, recipients);

@@ -1451,3 +1451,25 @@ promise more:
    analytics are never deleted. Schedule it, then the policy can state a period.
 4. Terms: price increases promise 30 days' notice in one place and 14 days in
    another. Pick one.
+
+## 44. OPEN - turn on reply capture for Francesca's emails (2026-12-23)
+
+Replies to her emails can be saved for the ERP's Sent emails tab and then
+forwarded to her inbox (lib/email/replies.ts, migration 0079). Off until:
+
+1. Apply `supabase/migrations/0079_email_replies.sql`.
+2. Resend receiving on a subdomain, if not done for job-email forwarding
+   already: verify `in.preciprocal.com` for receiving in Resend, add the MX
+   record it shows, and add the webhook
+   `https://app.preciprocal.com/api/webhooks/inbound-email` (event
+   email.received) with its secret in `RESEND_INBOUND_WEBHOOK_SECRET`.
+3. Set `EMAIL_REPLY_CAPTURE_ADDRESS=replies@in.preciprocal.com` in Vercel and
+   redeploy. From then on her emails carry that Reply-To; the signature still
+   shows francesca@preciprocal.com.
+4. Send yourself one email, reply to it, and check that the reply reaches the
+   Outlook inbox and that answering it there goes to the user, not to
+   replies@preciprocal.com. The forward is Resend's passthrough forward.
+5. Only her first reply in a thread is captured: once she answers from
+   Outlook, the user's next reply goes to her directly.
+6. Privacy: the policy should say replies to our emails are stored, and
+   Settings > Export data should include email_replies.
