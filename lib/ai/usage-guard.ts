@@ -8,6 +8,7 @@ import { USAGE_LIMITS, resolvePlanKey } from '@/lib/config/usage-limits';
 import { computeUsagePeriod, pickAnchor } from '@/lib/usage/period';
 import { PHONE_VERIFICATION_ENABLED } from '@/lib/config/phone-verification';
 import { consumeHourlyQuota, HOURLY_LIMITED_FEATURES } from '@/lib/ai/hourly-quota-limit';
+import { scheduleReferralCheck } from '@/lib/referrals/friend';
 
 export type GatedFeature =
   | 'applications'
@@ -213,6 +214,17 @@ export async function getPackBalances(
   }
 }
 
+/**
+ * A friend invite (lib/referrals/friend.ts) pays out on the friend's first use
+ * of a real feature. "Real" means metered on Free: the job tracker and the
+ * interview journal are unlimited DB rows, and opening either should not earn
+ * anyone credits. The check itself runs after the response.
+ */
+function noteRealUse(supabaseUserId: string, feature: GatedFeature): void {
+  if (USAGE_LIMITS.free[feature] === -1) return;
+  scheduleReferralCheck(supabaseUserId);
+}
+
 // ─── Check usage (read-only, does NOT increment) ──────────────────────────────
 
 export async function checkUsage(
@@ -371,6 +383,7 @@ export async function checkAndIncrementUsage(
       const packId = await consumePackCredit(supabaseUserId, feature);
       if (packId) {
         console.log(`🎟️ Pack credit [${feature}] for ${userId} from pack ${packId}`);
+        noteRealUse(supabaseUserId, feature);
         return {
           allowed: true, used: row.used, limit, remaining: 0, plan, feature,
           source: 'pack',
@@ -379,6 +392,7 @@ export async function checkAndIncrementUsage(
     }
 
     const remaining = limit === -1 ? -1 : Math.max(0, limit - row.used);
+    if (row.allowed) noteRealUse(supabaseUserId, feature);
 
     const result: UsageCheckResult = {
       allowed: row.allowed, used: row.used, limit, remaining, plan, feature,

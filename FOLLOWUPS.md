@@ -1452,6 +1452,25 @@ promise more:
 4. Terms: price increases promise 30 days' notice in one place and 14 days in
    another. Pick one.
 
+## 43. OPEN - friend invites: work outside this repo (2026-12-23)
+
+Friend invites (lib/referrals/friend.ts, migration 0078) shipped in the app.
+What is left:
+
+1. DONE 2026-12-23: `supabase/migrations/0078_friend_referrals.sql` applied
+   and the flow tested end to end against the live database.
+2. Landing site privacy policy (`Landing-Page/app/privacy/page.tsx`): say that
+   an invite link records who invited whom, and that the device id of both
+   sides is compared to stop self-invites.
+3. Landing site pricing (`lib/pricing.ts`, `lib/faqs.ts`) does not mention the
+   invite bonus. Optional; if added, describe it as the code does: up to 3
+   friends, credited after the friend's first feature use.
+4. The ERP lists credit_packs rows. Rows with pack_key `referral_bonus` and
+   `referral_welcome` are $0 and have no payment intent; check it labels them
+   sensibly and never offers a money refund on them.
+5. `referral_abuse` is a new flagged_accounts reason. A flagged sharer has
+   every later invite held until the flag is resolved or dismissed.
+
 ## 44. OPEN - turn on reply capture for Francesca's emails (2026-12-23)
 
 Replies to her emails can be saved for the ERP's Sent emails tab and then

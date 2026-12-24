@@ -73,7 +73,10 @@ export async function GET(req: NextRequest) {
     return {
       packId: row.id,
       packKey: row.pack_key,
-      name: row.pack_key === "transfer" ? "Credits from a friend" : row.stripe_payment_intent_id || isGroupPack(row.pack_key) ? (PACKS[row.pack_key as PackKey]?.name ?? row.pack_key) : "Bonus credits",
+      name: row.pack_key === "transfer" ? "Credits from a friend"
+        : row.pack_key === "referral_bonus" ? "Friend invite bonus"
+        : row.pack_key === "referral_welcome" ? "Welcome bonus from an invite"
+        : row.stripe_payment_intent_id || isGroupPack(row.pack_key) ? (PACKS[row.pack_key as PackKey]?.name ?? row.pack_key) : "Bonus credits",
       priceCents: row.price_cents,
       purchasedAt: row.purchased_at,
       used: row.first_used_at !== null,
@@ -220,6 +223,7 @@ function ineligibilityReason(row: PackRow, joined = false): string | null {
   if (row.refunded_at) return "This pack has already been refunded.";
   if (!row.stripe_payment_intent_id && row.pack_key === "transfer") return "A friend sent you these credits, so there is nothing to refund.";
   if (!row.stripe_payment_intent_id && isGroupPack(row.pack_key)) return "A friend shared this group pack with you, so there is nothing to refund.";
+  if (!row.stripe_payment_intent_id && (row.pack_key === "referral_bonus" || row.pack_key === "referral_welcome")) return "These are free credits from a friend invite, so there is nothing to refund.";
   if (joined) return "Someone has joined this group pack, so it can no longer be returned.";
   // Bonus credits from the team (granted in the ERP) were never paid for.
   if (!row.stripe_payment_intent_id) return "These are bonus credits from our team, so there is nothing to refund.";

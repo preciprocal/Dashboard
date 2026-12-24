@@ -21,6 +21,7 @@ import { useUsageTracking } from '@/lib/hooks/useUsageTracking';
 import { isUnlimited } from '@/lib/config/usage-limits';
 import Link from 'next/link';
 import { SeeExampleButton } from '@/components/ServiceModal';
+import { InviteFriendOffer } from "@/components/referrals/InviteFriend";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -93,6 +94,7 @@ function UpgradeGate({ used, limit }: { used: number; limit: number }) {
         <Link href="/pricing" className="btn-primary">See plans <ArrowRight className="w-4 h-4" /></Link>
         <Link href="/resume" className="btn-secondary">Your resumes</Link>
       </div>
+      <InviteFriendOffer />
     </section>
   );
 }

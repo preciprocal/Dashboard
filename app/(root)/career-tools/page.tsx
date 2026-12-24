@@ -29,6 +29,7 @@ import { LinkedInIcon, OutlookIcon } from '@/components/icons/BrandIcons';
 import { OUTREACH_TEMPLATES } from '@/lib/outreach/templates';
 import NextStepPrompt from '@/components/NextStepPrompt';
 import ServiceFeedback, { recordServiceUse } from '@/components/ServiceFeedback';
+import { InviteFriendOffer } from "@/components/referrals/InviteFriend";
 
 // Types
 
@@ -433,6 +434,7 @@ function UpgradeGate({ feature, used, limit }: { feature: Tool; used: number; li
         <Link href="/pricing" className="btn-primary">See plans <ArrowRight className="w-4 h-4" /></Link>
         {!isLI && <Link href="/templates/outreach" className="btn-secondary">Browse outreach templates</Link>}
       </div>
+      <InviteFriendOffer />
     </section>
   );
 }

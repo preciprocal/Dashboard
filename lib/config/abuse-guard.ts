@@ -85,4 +85,8 @@ export const FLAG_REASONS = {
   // that name. Log only, and expect legitimate matches - see
   // lib/abuse/signup-cluster.ts.
   duplicateIdentity: 'duplicate_identity',
+  // A friend invite whose friend shares a device, resume or email with the
+  // person who invited them. The reward is withheld; the flag is for review.
+  // See lib/referrals/friend.ts.
+  referralAbuse: 'referral_abuse',
 } as const;

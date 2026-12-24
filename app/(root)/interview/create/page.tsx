@@ -9,6 +9,7 @@ import { Shield, ArrowRight, Calendar, History, Target } from "lucide-react";
 import { USAGE_LIMITS, normalisePlan, isUnlimited } from "@/lib/config/usage-limits";
 import { toSupabaseUserId } from "@/lib/auth/verify-request";
 import { loadPracticeApplication, typeForStage, stageLabel } from "@/lib/interview/practice-context";
+import { InviteFriendOffer } from "@/components/referrals/InviteFriend";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -141,6 +142,7 @@ export default async function CreateInterviewPage({
                 <Link href="/pricing" className="btn-primary">See plans <ArrowRight className="w-4 h-4" /></Link>
                 <Link href="/interview" className="btn-secondary">Your interviews</Link>
               </div>
+              <InviteFriendOffer />
             </div>
             <div className="space-y-3">
               {nextResetDate && (

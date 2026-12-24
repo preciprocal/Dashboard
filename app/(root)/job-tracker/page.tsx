@@ -40,6 +40,7 @@ import DateInput from '@/components/ui/date-input';
 import { GLOSSARY } from '@/lib/glossary';
 import { timeAgo, type OutreachLink } from '@/lib/outreach/compose';
 import FeatureEmpty from '@/components/ui/feature-empty';
+import { InviteFriendOffer } from "@/components/referrals/InviteFriend";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -106,6 +107,7 @@ function UpgradeGate({ feature }: { feature: 'jobs' | 'contacts' }) {
       <div className="flex flex-wrap gap-2 mt-6">
         <Link href="/pricing" className="btn-primary">See plans <ArrowRight className="w-4 h-4" /></Link>
       </div>
+      {!isJobs && <InviteFriendOffer />}
     </section>
   );
 }

@@ -18,6 +18,10 @@
 // rule on its own: the first creator link seen is kept, even when the visit
 // that carried it is not the stored first touch. /api/attribution turns it
 // into profiles.referred_by_affiliate (lib/affiliates/referral.ts).
+//
+// A friend invite (?invite=<CODE>) is kept the same way, in its own `invite`
+// field, so it never collides with a creator slug. /api/attribution turns it
+// into a friend_referrals row (lib/referrals/friend.ts).
 
 export const ATTRIBUTION_KEY = "pp_signup_attribution";
 
@@ -36,6 +40,8 @@ export interface Attribution {
   direct?: boolean;
   /** Creator affiliate slug. */
   ref?: string;
+  /** Friend invite code. */
+  invite?: string;
 }
 
 const UTM = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"] as const;
@@ -43,6 +49,8 @@ const CLICK_IDS = ["gclid", "gbraid", "wbraid", "msclkid", "fbclid", "li_fat_id"
 const UUID = /^[0-9a-f-]{36}$/i;
 // Same shape as lib/affiliates/referral.ts SLUG_RE.
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+// Same shape as lib/config/referrals.ts INVITE_CODE_RE.
+const INVITE = /^[A-HJKMNP-Z2-9]{8}$/;
 
 // Hosts a sign-in or payment round-trip comes back from. Returning from Google
 // sign-in must not record the visitor as "came from Google".
@@ -69,6 +77,8 @@ function fromThisVisit(): Attribution {
   if (vid && UUID.test(vid)) a.vid = vid;
   const ref = (params.get("pr_ref") ?? params.get("ref") ?? "").trim().toLowerCase();
   if (SLUG.test(ref)) a.ref = ref;
+  const invite = (params.get("invite") ?? "").trim().toUpperCase();
+  if (INVITE.test(invite)) a.invite = invite;
 
   for (const k of UTM) { const v = clip(params.get(k), 120); if (v) a[k] = v; }
   const click = CLICK_IDS.find(k => params.has(k));
@@ -94,12 +104,18 @@ export function captureAttribution(): void {
     const now = fromThisVisit();
     const kept = read();
     if (kept && !(kept.direct && !now.direct)) {
-      // Keep the first touch, but pick up a creator link it did not have.
-      if (now.ref && !kept.ref) localStorage.setItem(ATTRIBUTION_KEY, JSON.stringify({ ...kept, ref: now.ref }));
+      // Keep the first touch, but pick up a creator link or invite it did not have.
+      const add: Attribution = {};
+      if (now.ref && !kept.ref) add.ref = now.ref;
+      if (now.invite && !kept.invite) add.invite = now.invite;
+      if (add.ref || add.invite) localStorage.setItem(ATTRIBUTION_KEY, JSON.stringify({ ...kept, ...add }));
       return;
     }
-    // A later, better source replacing a "direct" first touch keeps its ref.
-    localStorage.setItem(ATTRIBUTION_KEY, JSON.stringify(kept?.ref && !now.ref ? { ...now, ref: kept.ref } : now));
+    // A later, better source replacing a "direct" first touch keeps its ref and invite.
+    const carried: Attribution = { ...now };
+    if (kept?.ref && !now.ref) carried.ref = kept.ref;
+    if (kept?.invite && !now.invite) carried.invite = kept.invite;
+    localStorage.setItem(ATTRIBUTION_KEY, JSON.stringify(carried));
   } catch {
     /* storage blocked: attribution is best-effort */
   }

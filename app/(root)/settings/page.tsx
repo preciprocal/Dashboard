@@ -14,6 +14,7 @@ import ExtensionConnection from '@/components/ExtensionConnection';
 import RefundPanel from '@/components/billing/RefundPanel';
 import GroupPacksPanel from '@/components/billing/GroupPacksPanel';
 import SendCreditsPanel from '@/components/billing/SendCreditsPanel';
+import { InviteFriendsPanel } from '@/components/referrals/InviteFriend';
 import AutoPayPanel from '@/components/billing/AutoPayPanel';
 import BillingPanel from '@/components/billing/BillingPanel';
 import DevicesPanel from '@/components/settings/DevicesPanel';
@@ -849,6 +850,7 @@ export default function SettingsPage() {
                 complete and tested with nothing calling them, so the 30-day
                 guarantee advertised on the pricing page was real in code and
                 unreachable in the product. */}
+            <InviteFriendsPanel />
             <GroupPacksPanel />
             <SendCreditsPanel />
 

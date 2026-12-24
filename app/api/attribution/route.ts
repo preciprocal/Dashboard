@@ -9,11 +9,17 @@
 // also sets profiles.referred_by_affiliate when it names an approved creator
 // who is not this account (lib/affiliates/referral.ts). That never replaces
 // an existing referrer, and has the same new-account window.
+//
+// A friend invite code (`invite`) does the same for friend_referrals
+// (lib/referrals/friend.ts). `fp`, the device id, is only used for that
+// invite's same-device check and is never stored in signup_attribution.
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { z } from 'zod';
 import { supabaseAdmin } from '@/supabase/admin';
 import { SLUG_RE, recordLinkReferral } from '@/lib/affiliates/referral';
+import { INVITE_CODE_RE } from '@/lib/config/referrals';
+import { recordFriendInvite } from '@/lib/referrals/friend';
 
 export const runtime = 'nodejs';
 
@@ -34,6 +40,8 @@ const Body = z.object({
   at: z.string().datetime().optional(),
   direct: z.boolean().optional(),
   ref: z.string().trim().toLowerCase().regex(SLUG_RE).optional(),
+  invite: z.string().trim().toUpperCase().regex(INVITE_CODE_RE).optional(),
+  fp: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 }).strict();
 
 async function userId(req: NextRequest): Promise<string | null> {
@@ -54,7 +62,8 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: 'Invalid attribution' }, { status: 400 });
 
   // Strip empty keys so the stored row only says what is known.
-  const attribution = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined && v !== ''));
+  const { fp, ...rest } = parsed.data;
+  const attribution = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined && v !== ''));
 
   const { data, error } = await supabaseAdmin
     .from('profiles')
@@ -73,6 +82,7 @@ export async function POST(req: NextRequest) {
   // Only for the account this first save belongs to, so an existing user
   // following a creator link later is not attributed. Never throws.
   if (saved && attribution.ref) await recordLinkReferral(uid, attribution.ref as string);
+  if (saved && attribution.invite) await recordFriendInvite(uid, attribution.invite as string, fp);
 
   return NextResponse.json({ ok: true, saved });
 }

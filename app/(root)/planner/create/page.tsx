@@ -19,6 +19,7 @@ import { NotificationService } from '@/lib/services/notification-services';
 import { useUsageTracking } from '@/lib/hooks/useUsageTracking';
 import DateInput from '@/components/ui/date-input';
 import { isUnlimited } from '@/lib/config/usage-limits';
+import { InviteFriendOffer } from "@/components/referrals/InviteFriend";
 
 const PROCESSING_STEPS = [
   { step: 0, message: 'Analyzing requirements...', progress: 20 },
@@ -80,6 +81,7 @@ function UpgradeGate({ used, limit }: { used: number; limit: number }) {
       <div className="flex flex-wrap gap-2 mt-6">
         <Link href="/pricing" className="btn-primary">See plans <ArrowRight className="w-4 h-4" /></Link>
       </div>
+      <InviteFriendOffer />
     </section>
   );
 }

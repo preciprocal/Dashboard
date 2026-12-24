@@ -23,6 +23,7 @@ import { isUnlimited } from '@/lib/config/usage-limits';
 import { SeeExampleButton } from '@/components/ServiceModal';
 import NextStepPrompt from '@/components/NextStepPrompt';
 import ServiceFeedback, { recordServiceUse } from '@/components/ServiceFeedback';
+import { InviteFriendOffer } from "@/components/referrals/InviteFriend";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -94,6 +95,7 @@ function UpgradeGate({ used, limit }: { used: number; limit: number }) {
       <div className="flex flex-wrap gap-2 mt-6">
         <Link href="/pricing" className="btn-primary">See plans <ArrowRight className="w-4 h-4" /></Link>
       </div>
+      <InviteFriendOffer />
     </section>
   );
 }
