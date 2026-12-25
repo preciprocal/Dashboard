@@ -33,6 +33,10 @@
     {
       "path": "/api/cron/job-alerts?slot=wednesday",
       "schedule": "0 16 * * 3"
+    },
+    {
+      "path": "/api/cron/new-year-pro?mode=send",
+      "schedule": "0 14 1 1 *"
     }
   ]
 }

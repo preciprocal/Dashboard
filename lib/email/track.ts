@@ -35,7 +35,9 @@ export type EmailType =
   | 'ai_lifecycle'
   | `activation_${string}`
   | `coaching_${string}`
-  | `product_update_${string}`;
+  | `product_update_${string}`
+  /** The New Year campaign (lib/email/new-year-pro.ts): the email, its test copies and the claim row. */
+  | `new_year_pro_${string}`;
 
 /**
  * Best effort and never throws: the email has already gone, and losing its
